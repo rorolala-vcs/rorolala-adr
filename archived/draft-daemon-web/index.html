@@ -1,0 +1,1191 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>example / rola daemon --web</title>
+        <link rel="stylesheet" href="style.css" />
+        <link
+            rel="stylesheet"
+            id="style-variant"
+            href="style-drafting.css"
+            disabled
+        />
+    </head>
+    <body>
+        <a class="skip" href="#main">Skip to content</a>
+
+        <input
+            class="view-input"
+            type="radio"
+            name="view"
+            id="view-layout"
+            checked
+        />
+        <input class="view-input" type="radio" name="view" id="view-members" />
+        <input class="view-input" type="radio" name="view" id="view-index" />
+
+        <header class="top">
+            <div class="brand"><a href="#">rola daemon --web</a></div>
+            <nav class="crumbs" aria-label="Breadcrumb">
+                <a href="#">example</a>
+            </nav>
+            <div class="draft-switch">
+                <button
+                    type="button"
+                    id="style-switch"
+                    aria-label="Draft only: switch stylesheet"
+                >
+                    draft style: default
+                </button>
+            </div>
+            <div class="theme" role="group" aria-label="Theme">
+                <input
+                    class="theme-input"
+                    type="radio"
+                    name="theme"
+                    id="theme-light"
+                />
+                <label for="theme-light">light</label>
+                <input
+                    class="theme-input"
+                    type="radio"
+                    name="theme"
+                    id="theme-dark"
+                />
+                <label for="theme-dark">dark</label>
+            </div>
+        </header>
+
+        <section class="vaultbar">
+            <div>
+                <h1>example</h1>
+                <p class="muted">New Rola Vault</p>
+            </div>
+            <ul class="facts">
+                <li><span class="muted">vault name</span> Local Vault</li>
+                <li><span class="muted">admins</span> alice, bob</li>
+                <li><span class="muted">layout model</span> 2</li>
+                <li><span class="muted">storage model</span> 3</li>
+                <li><span class="badge">read-only</span></li>
+            </ul>
+        </section>
+
+        <nav class="tabs" aria-label="Sections">
+            <label class="tab" for="view-layout">Layout</label>
+            <label class="tab" for="view-members">Members</label>
+            <label class="tab" for="view-index">Index</label>
+        </nav>
+
+        <main id="main">
+            <section class="view" id="panel-layout">
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2>Layout</h2>
+                        <span class="muted"
+                            >7 entries, 4 held, 3 free, 1 orphan entry, 1 orphan
+                            path</span
+                        >
+                    </div>
+                    <form class="filters" method="get" action="">
+                        <span class="label">Owner</span>
+                        <a class="chip is-on" href="?owner=all">all</a>
+                        <a class="chip" href="?owner=free">free</a>
+                        <a class="chip" href="?owner=alice">alice</a>
+                        <a class="chip" href="?owner=bob">bob</a>
+                        <a class="chip" href="?owner=dave">dave</a>
+                        <span class="label">Kind</span>
+                        <a class="chip" href="?kind=file">file</a>
+                        <a class="chip" href="?kind=tree">tree</a>
+                        <label class="find"
+                            >Find
+                            <input
+                                name="q"
+                                placeholder="path, uuid, or hash prefix"
+                            />
+                        </label>
+                        <button type="submit">filter</button>
+                    </form>
+                    <div class="scroll">
+                        <table class="listing tree">
+                            <thead>
+                                <tr>
+                                    <th>Path</th>
+                                    <th>Kind</th>
+                                    <th>Owner</th>
+                                    <th>Version</th>
+                                    <th>Uuid</th>
+                                    <th>Preference</th>
+                                    <th>Description</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td class="d0">
+                                        <a href="#entry">Assets/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td><span class="muted">free</span></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            title="blake3:a4d7f0c3e6b90a2d5f8c1e4b7a0d3f6c9e2b5a8d1f4c7e0b3a6d9f2c5e8b1a4"
+                                            >a4d7f0c3e6b9</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="2c5e8b1a-7d4f-4a0c-9e2b-6f3d8a1c5e70"
+                                            >2c5e8b1a</a
+                                        >
+                                    </td>
+                                    <td><span class="muted">none</span></td>
+                                    <td>Work tree</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Characters/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td><span class="muted">free</span></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            title="blake3:b7e0a3d6f9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9b2d5f8a1c4e7b0"
+                                            >b7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="e1f4a7c0-3b6d-4e9f-8a2c-5d7b0f1e4a63"
+                                            >e1f4a7c0</a
+                                        >
+                                    </td>
+                                    <td><span class="muted">none</span></td>
+                                    <td>Character source files</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">hero.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td><a href="?owner=alice">alice</a></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry-versions"
+                                            title="blake3:8d3f6a1c4e7b90a2d5f8c1e4b7a0d3f6c9e2b5a8d1f4c7e0b3a6d9f2c5e8b1a4"
+                                            >8d3f6a1c4e7b</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="6f2a1c8e-0b4d-4a7e-9c31-2d5f8a6b1e90"
+                                            >6f2a1c8e</a
+                                        >
+                                    </td>
+                                    <td><code>psd-v3</code></td>
+                                    <td>Hero key art, final</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">hero_rig.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td><a href="?owner=bob">bob</a></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry-versions"
+                                            title="blake3:3c6e9b2d5f8a1c4e7b0d3f6a9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9"
+                                            >3c6e9b2d5f8a</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="a71c3e5b-9d2f-4b6a-8e0c-4f1d7a2b6c83"
+                                            >a71c3e5b</a
+                                        >
+                                    </td>
+                                    <td><code>psd-v3</code></td>
+                                    <td>Rig layers, separate pass</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">merchant.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td><a href="?owner=dave">dave</a></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry-versions"
+                                            title="blake3:5e8b1a4d7f0c3e6b9a2d5f8c1e4b7a0d3f6c9e2b5a8d1f4c7e0b3a6d9f2c5e8"
+                                            >5e8b1a4d7f0c</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="0c4e7b9d-3a5f-4c2e-b8d1-6a9f3e5c7b41"
+                                            >0c4e7b9d</a
+                                        >
+                                    </td>
+                                    <td><code>psd-v3</code></td>
+                                    <td>Merchant costume, review</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">old/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td><span class="muted">free</span></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            title="blake3:d0a3d6f9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9b2d5f8a1c4e7b0d3f6"
+                                            >d0a3d6f9c2e5</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="d92b6f1a-4c8e-4a0d-9b3f-7e5c2a8d1f64"
+                                            >d92b6f1a</a
+                                        >
+                                    </td>
+                                    <td><span class="muted">none</span></td>
+                                    <td>Archived silhouettes</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Storyboard.pptx</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td><a href="?owner=alice">alice</a></td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry-versions"
+                                            title="blake3:c4e7b0a3d6f9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9b2d5f8a1c4e7"
+                                            >c4e7b0a3d6f9</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="#entry"
+                                            title="4b8d1f6a-2e9c-4f3b-a5d7-8c0e1f4a6b92"
+                                            >4b8d1f6a</a
+                                        >
+                                    </td>
+                                    <td><code>pptx-v1</code></td>
+                                    <td>Shot 12 to 20 beats</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="note">
+                        Orphans:
+                        <a href="?orphans=entry">1 entry without a path</a>,
+                        <a href="?orphans=path">1 path without an entry</a>.
+                    </p>
+                </section>
+
+                <section class="panel" id="entry">
+                    <div class="panel-head">
+                        <h2>hero.psd</h2>
+                        <span class="muted">entry 6f2a1c8e</span>
+                    </div>
+
+                    <input
+                        class="entry-input"
+                        type="radio"
+                        name="entry-view"
+                        id="entry-fields"
+                        checked
+                    />
+                    <input
+                        class="entry-input"
+                        type="radio"
+                        name="entry-view"
+                        id="entry-versions"
+                    />
+                    <input
+                        class="entry-input"
+                        type="radio"
+                        name="entry-view"
+                        id="entry-tree"
+                    />
+
+                    <nav class="subtabs" aria-label="Entry views">
+                        <label class="tab" for="entry-fields">Entry</label>
+                        <label class="tab" for="entry-versions">Versions</label>
+                        <label class="tab" for="entry-tree">Tree</label>
+                    </nav>
+
+                    <div class="entry-panel" id="panel-entry-fields">
+                        <dl class="fields">
+                            <dt>Path</dt>
+                            <dd>Assets/Characters/hero.psd</dd>
+                            <dt>Uuid</dt>
+                            <dd>
+                                <code
+                                    >6f2a1c8e-0b4d-4a7e-9c31-2d5f8a6b1e90</code
+                                >
+                            </dd>
+                            <dt>Kind</dt>
+                            <dd>file</dd>
+                            <dt>Owner</dt>
+                            <dd><a href="?owner=alice">alice</a></dd>
+                            <dt>Version</dt>
+                            <dd>
+                                <a class="hash" href="#entry-versions"
+                                    >blake3:8d3f6a1c4e7b90a2d5f8c1e4b7a0d3f6c9e2b5a8d1f4c7e0b3a6d9f2c5e8b1a4</a
+                                >
+                                <span class="muted">V2</span>
+                            </dd>
+                            <dt>Description</dt>
+                            <dd>Hero key art, final</dd>
+                            <dt>Preference</dt>
+                            <dd><code>psd-v3</code></dd>
+                            <dt>Content</dt>
+                            <dd>
+                                <a class="hash" href="?view=index#storage"
+                                    >blake3:9c2e5b8d1f4a7c0e3b6d9f2a5c8e1b4d7f0a3c6e9b2d5f8a1c4e7b0d3f6a9c2e5</a
+                                >
+                                <span class="muted"
+                                    >whole object, 48.2 MiB</span
+                                >
+                            </dd>
+                        </dl>
+                    </div>
+
+                    <div class="entry-panel" id="panel-entry-versions">
+                        <div class="scroll">
+                            <table class="listing">
+                                <thead>
+                                    <tr>
+                                        <th>Number</th>
+                                        <th>Version</th>
+                                        <th>Variant</th>
+                                        <th>Creator</th>
+                                        <th>Message</th>
+                                        <th>Base</th>
+                                        <th>Join</th>
+                                        <th>Storage</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>V2</td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#versions"
+                                                >8d3f6a1c4e7b</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#variants"
+                                                >2b5e8a1d4f7c</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a href="?owner=alice">alice</a>
+                                        </td>
+                                        <td>Rework cape highlight</td>
+                                        <td>
+                                            <a href="#entry-versions">V1</a>
+                                        </td>
+                                        <td><span class="muted">none</span></td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >9c2e5b8d1f4a</a
+                                            >
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>V1</td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#versions"
+                                                >3c6e9b2d5f8a</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#variants"
+                                                >7a0d3f6c9e2b</a
+                                            >
+                                        </td>
+                                        <td><a href="?owner=bob">bob</a></td>
+                                        <td>Join dave's rim light</td>
+                                        <td>
+                                            <a href="#entry-versions">V0</a>
+                                        </td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#variants"
+                                                >5e8b1a4d7f0c</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >1f4a7c0e3b6d</a
+                                            >
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>V0</td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#versions"
+                                                >0b3a6d9f2c5e</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#variants"
+                                                >c4e7b0a3d6f9</a
+                                            >
+                                        </td>
+                                        <td>
+                                            <a href="?owner=alice">alice</a>
+                                        </td>
+                                        <td>Initial import</td>
+                                        <td><span class="muted">root</span></td>
+                                        <td><span class="muted">none</span></td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >4b8d1f6a2e9c</a
+                                            >
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <h3>Unjoined variants</h3>
+                        <div class="scroll">
+                            <table class="listing">
+                                <thead>
+                                    <tr>
+                                        <th>Based on</th>
+                                        <th>Variant</th>
+                                        <th>Creator</th>
+                                        <th>Message</th>
+                                        <th>Storage</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>V1</td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#variants"
+                                                >a2d5f8c1e4b7</a
+                                            >
+                                        </td>
+                                        <td><a href="?owner=dave">dave</a></td>
+                                        <td>Try cooler rim light</td>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >6b9a2d5f8c1e</a
+                                            >
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="entry-panel" id="panel-entry-tree">
+                        <p class="note">
+                            hero.psd is a file entry, so the Tree tab is not
+                            rendered for it. A tree entry shows its root node
+                            here.
+                        </p>
+                        <h3>Example: Assets/Characters/old</h3>
+                        <div class="scroll">
+                            <table class="listing">
+                                <thead>
+                                    <tr>
+                                        <th>Node</th>
+                                        <th>Entry</th>
+                                        <th>Kind</th>
+                                        <th>Points to</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            <a
+                                                class="hash"
+                                                href="?view=index#tree-nodes"
+                                                >0a3d6f9c2e5b</a
+                                            >
+                                        </td>
+                                        <td><span class="muted">root</span></td>
+                                        <td>directory</td>
+                                        <td>2 entries</td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <span class="muted">same node</span>
+                                        </td>
+                                        <td>old_walk.psd</td>
+                                        <td>file</td>
+                                        <td>
+                                            content
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >6b9a2d5f8c1e</a
+                                            >
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <span class="muted">same node</span>
+                                        </td>
+                                        <td>old_idle.psd</td>
+                                        <td>file</td>
+                                        <td>
+                                            content
+                                            <a
+                                                class="hash"
+                                                href="?view=index#storage"
+                                                >9c2e5b8d1f4a</a
+                                            >
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+            </section>
+
+            <section class="view" id="panel-members">
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2>Members</h2>
+                        <span class="muted">3 holders, 3 free entries</span>
+                    </div>
+                    <div class="scroll">
+                        <table class="listing tree">
+                            <thead>
+                                <tr>
+                                    <th>Path</th>
+                                    <th>Kind</th>
+                                    <th>Version</th>
+                                    <th>Description</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="member-row">
+                                    <td class="d0"><strong>alice/</strong></td>
+                                    <td>member</td>
+                                    <td>
+                                        <span class="muted">2 entries</span>
+                                    </td>
+                                    <td>admin</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Assets/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >a4d7f0c3e6b9</a
+                                        >
+                                    </td>
+                                    <td>Work tree</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">Characters/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >b7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>Character source files</td>
+                                </tr>
+                                <tr>
+                                    <td class="d3">
+                                        <a href="#entry">hero.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td>
+                                        <a class="hash" href="#entry-versions"
+                                            >8d3f6a1c4e7b</a
+                                        >
+                                    </td>
+                                    <td>Hero key art, final</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">Storyboard.pptx</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td>
+                                        <a class="hash" href="#entry-versions"
+                                            >c4e7b0a3d6f9</a
+                                        >
+                                    </td>
+                                    <td>Shot 12 to 20 beats</td>
+                                </tr>
+                                <tr class="member-row">
+                                    <td class="d0"><strong>bob/</strong></td>
+                                    <td>member</td>
+                                    <td><span class="muted">1 entry</span></td>
+                                    <td>admin</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Assets/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >a4d7f0c3e6b9</a
+                                        >
+                                    </td>
+                                    <td>Work tree</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">Characters/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >b7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>Character source files</td>
+                                </tr>
+                                <tr>
+                                    <td class="d3">
+                                        <a href="#entry">hero_rig.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td>
+                                        <a class="hash" href="#entry-versions"
+                                            >3c6e9b2d5f8a</a
+                                        >
+                                    </td>
+                                    <td>Rig layers, separate pass</td>
+                                </tr>
+                                <tr class="member-row">
+                                    <td class="d0"><strong>dave/</strong></td>
+                                    <td>member</td>
+                                    <td><span class="muted">1 entry</span></td>
+                                    <td>holder</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Assets/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >a4d7f0c3e6b9</a
+                                        >
+                                    </td>
+                                    <td>Work tree</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">Characters/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >b7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>Character source files</td>
+                                </tr>
+                                <tr>
+                                    <td class="d3">
+                                        <a href="#entry">merchant.psd</a>
+                                    </td>
+                                    <td>file</td>
+                                    <td>
+                                        <a class="hash" href="#entry-versions"
+                                            >5e8b1a4d7f0c</a
+                                        >
+                                    </td>
+                                    <td>Merchant costume, review</td>
+                                </tr>
+                                <tr class="member-row">
+                                    <td class="d0"><strong>?/</strong></td>
+                                    <td>free</td>
+                                    <td>
+                                        <span class="muted">3 entries</span>
+                                    </td>
+                                    <td>no holder</td>
+                                </tr>
+                                <tr>
+                                    <td class="d1">
+                                        <a href="#entry">Assets/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >a4d7f0c3e6b9</a
+                                        >
+                                    </td>
+                                    <td>Work tree</td>
+                                </tr>
+                                <tr>
+                                    <td class="d2">
+                                        <a href="#entry">Characters/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >b7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>Character source files</td>
+                                </tr>
+                                <tr>
+                                    <td class="d3">
+                                        <a href="#entry">old/</a>
+                                    </td>
+                                    <td>tree</td>
+                                    <td>
+                                        <a
+                                            class="hash"
+                                            href="?view=index#versions"
+                                            >d0a3d6f9c2e5</a
+                                        >
+                                    </td>
+                                    <td>Archived silhouettes</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </section>
+
+            <section class="view" id="panel-index">
+                <section class="panel">
+                    <div class="panel-head">
+                        <h2>Index</h2>
+                        <span class="muted"
+                            >19 objects: 3 versions, 3 variants, 3 creators, 4
+                            messages, 3 storage, 3 tree nodes</span
+                        >
+                    </div>
+                    <form class="filters" method="get" action="">
+                        <label class="find"
+                            >Hash
+                            <input
+                                name="hash"
+                                placeholder="blake3: prefix or full hash"
+                            />
+                        </label>
+                        <button type="submit">resolve</button>
+                    </form>
+
+                    <h3 id="versions">Versions</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Number</th>
+                                    <th>Version</th>
+                                    <th>Variant</th>
+                                    <th>Entry</th>
+                                    <th>Creator</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>V2</td>
+                                    <td>
+                                        <a class="hash" href="#versions"
+                                            >8d3f6a1c4e7b</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >2b5e8a1d4f7c</a
+                                        >
+                                    </td>
+                                    <td><a href="#entry">hero.psd</a></td>
+                                    <td><a href="?owner=alice">alice</a></td>
+                                    <td>Rework cape highlight</td>
+                                </tr>
+                                <tr>
+                                    <td>V1</td>
+                                    <td>
+                                        <a class="hash" href="#versions"
+                                            >3c6e9b2d5f8a</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >7a0d3f6c9e2b</a
+                                        >
+                                    </td>
+                                    <td><a href="#entry">hero.psd</a></td>
+                                    <td><a href="?owner=bob">bob</a></td>
+                                    <td>Join dave's rim light</td>
+                                </tr>
+                                <tr>
+                                    <td>V0</td>
+                                    <td>
+                                        <a class="hash" href="#versions"
+                                            >0b3a6d9f2c5e</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >c4e7b0a3d6f9</a
+                                        >
+                                    </td>
+                                    <td><a href="#entry">hero.psd</a></td>
+                                    <td><a href="?owner=alice">alice</a></td>
+                                    <td>Initial import</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="variants">Variants</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Variant</th>
+                                    <th>Storage</th>
+                                    <th>Base</th>
+                                    <th>Join</th>
+                                    <th>Creator</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >2b5e8a1d4f7c</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >9c2e5b8d1f4a</a
+                                        >
+                                    </td>
+                                    <td><a href="#versions">V1</a></td>
+                                    <td><span class="muted">none</span></td>
+                                    <td><a href="?owner=alice">alice</a></td>
+                                    <td>Rework cape highlight</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >7a0d3f6c9e2b</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >1f4a7c0e3b6d</a
+                                        >
+                                    </td>
+                                    <td><a href="#versions">V0</a></td>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >5e8b1a4d7f0c</a
+                                        >
+                                    </td>
+                                    <td><a href="?owner=bob">bob</a></td>
+                                    <td>Join dave's rim light</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#variants"
+                                            >a2d5f8c1e4b7</a
+                                        >
+                                    </td>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >6b9a2d5f8c1e</a
+                                        >
+                                    </td>
+                                    <td><a href="#versions">V1</a></td>
+                                    <td><span class="muted">none</span></td>
+                                    <td><a href="?owner=dave">dave</a></td>
+                                    <td>Try cooler rim light</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="creators">String (Creator)</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Creator</th>
+                                    <th>Name</th>
+                                    <th>Variants</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#creators"
+                                            >d3f6a9c2e5b8</a
+                                        >
+                                    </td>
+                                    <td>alice</td>
+                                    <td>2</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#creators"
+                                            >e6b9a2d5f8c1</a
+                                        >
+                                    </td>
+                                    <td>bob</td>
+                                    <td>1</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#creators"
+                                            >f9c2e5b8d1f4</a
+                                        >
+                                    </td>
+                                    <td>dave</td>
+                                    <td>1</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="messages">String (Message)</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Message</th>
+                                    <th>Text</th>
+                                    <th>Variants</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#messages"
+                                            >a1c4e7b0d3f6</a
+                                        >
+                                    </td>
+                                    <td>Rework cape highlight</td>
+                                    <td>1</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#messages"
+                                            >b4d7f0a3c6e9</a
+                                        >
+                                    </td>
+                                    <td>Join dave's rim light</td>
+                                    <td>1</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#messages"
+                                            >c7e0a3d6f9c2</a
+                                        >
+                                    </td>
+                                    <td>Initial import</td>
+                                    <td>1</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#messages"
+                                            >d0a3d6f9c2e5</a
+                                        >
+                                    </td>
+                                    <td>Try cooler rim light</td>
+                                    <td>1</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="storage">Storage</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Key</th>
+                                    <th>Kind</th>
+                                    <th>Size</th>
+                                    <th>Referenced by</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >9c2e5b8d1f4a</a
+                                        >
+                                    </td>
+                                    <td>whole object</td>
+                                    <td>48.2 MiB</td>
+                                    <td>1 variant</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >1f4a7c0e3b6d</a
+                                        >
+                                    </td>
+                                    <td>manifest</td>
+                                    <td>3 chunks</td>
+                                    <td>1 variant</td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#storage"
+                                            >6b9a2d5f8c1e</a
+                                        >
+                                    </td>
+                                    <td>whole object</td>
+                                    <td>6.1 MiB</td>
+                                    <td>2 variants</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <h3 id="tree-nodes">Tree nodes</h3>
+                    <div class="scroll">
+                        <table class="listing">
+                            <thead>
+                                <tr>
+                                    <th>Node</th>
+                                    <th>Entries</th>
+                                    <th>Root of</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#tree-nodes"
+                                            >e3a6d9f2c5e8</a
+                                        >
+                                    </td>
+                                    <td>2</td>
+                                    <td><a href="#entry">Assets/</a></td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#tree-nodes"
+                                            >f6d9c2e5b8d1</a
+                                        >
+                                    </td>
+                                    <td>7</td>
+                                    <td>
+                                        <a href="#entry">Assets/Characters/</a>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td>
+                                        <a class="hash" href="#tree-nodes"
+                                            >0a3d6f9c2e5b</a
+                                        >
+                                    </td>
+                                    <td>2</td>
+                                    <td>
+                                        <a href="#entry"
+                                            >Assets/Characters/old/</a
+                                        >
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            </section>
+        </main>
+
+        <script>
+            (() => {
+                const files = ["", "style-drafting.css", "style-retro.css"];
+                const names = ["default", "drafting", "retro"];
+                let index = 0;
+                const link = document.getElementById("style-variant");
+                const button = document.getElementById("style-switch");
+
+                button.addEventListener("click", () => {
+                    index = (index + 1) % files.length;
+                    if (files[index]) {
+                        link.href = files[index];
+                        link.disabled = false;
+                    } else {
+                        link.disabled = true;
+                    }
+                    button.textContent = "draft style: " + names[index];
+                });
+            })();
+        </script>
+    </body>
+</html>
