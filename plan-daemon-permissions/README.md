@@ -1,5 +1,5 @@
 ---
-base-commit: aead5a7
+base-commit: 1fa47175
 date: 2026-12-10
 work-on: wip/daemon-permissions
 ---
@@ -8,40 +8,40 @@ work-on: wip/daemon-permissions
 
 ## Goal
 
-After this change, every Daemon action is governed by a Vault-level permission matrix written under `vault.toml` at `[vault_config.permission]`. A member with a key is internal, a member without a key is external, and a keyless anonymous connection is accepted only when the machine sets `security.allow-anonymous-connection`. Read actions answer with `ActionError::Denied` and exit code 153 when the matrix refuses them. Write actions answer with a distinct `Denied` result beside the existing holder conflict results. The format is intentionally incompatible with `[auth] admins`, and no migration is written. A fresh session that reads only this file can carry out the work on `wip/daemon-permissions` without asking the user.
+After this change, every Daemon action is governed by a Vault-level permission matrix written under `vault.toml` at `[vault_config.permission]`. A member with a key is internal, a member without a key is external, and a keyless anonymous connection is accepted only when the machine sets `security.allow-anonymous-connection`. Read actions answer with `ActionError::Denied` and exit code 153 when the matrix refuses them. Write actions answer with a distinct `Denied` result beside the existing holder conflict results. A sync rewind (`--rewind-path` / `--rewind-all`) is gated by `sync_rewind_*` when the Vault write would move an entry back. The format is intentionally incompatible with `[auth] admins`, and no migration is written. A fresh session that reads only this file can carry out the work on `wip/daemon-permissions` without asking the user.
 
 This file is local because `todo/` is gitignored. Add it with `git add -f todo/plan-daemon-permissions/README.md` only when the user asks to track the plan.
 
 ## Decisions
 
-| Decision | Value | Why |
-| --- | --- | --- |
-| Output of this round | This plan only, no source edit and no build or test run | The user asked to plan it |
-| Branch | `wip/daemon-permissions` | Work branches off `main` |
-| Base commit | `aead5a7` | Tree the plan was written against |
-| Configuration location | `vault.toml`, `[vault_config.permission]` | The user set the Vault-level location |
-| Compatibility | No migration, `[auth] admins` stops granting anything | 0.5 introduced Daemon negotiation, so the format breaks here |
-| Administrator list | `permission.admins` | The user chose this exact key |
-| Name lists | `permission.whitelist` and `permission.blacklist` as arrays | The user asked for two arrays under `permission` |
-| Overrides | `permission.overrides."<member>"` holds sparse per-action booleans and `type = "allow" | "deny"` | The user kept per-action exceptions and asked that overrides carry only action booleans |
-| Override resolution | Explicit keys override the role. `type` supplies the default for keys the override omits | This is the user's "overrides before roles" rule |
-| Role order | `admin`, then `blacklisted`, then `whitelisted`, then `internal`, then `external` | The user chose this order for keys no override writes |
-| Blacklist versus whitelist | A member in both takes the blacklisted role. An override written for that member still wins for its explicit keys | The blacklist vetoes the whitelist in role selection, while explicit exceptions stay explicit |
-| Internal versus external | A member found by key is internal. A member without a key is external | The user set this rule |
-| Anonymous role | The reserved name `anonymous` is evaluated as `external`, and `overrides."anonymous"` may still change individual keys | Anonymous is a keyless external connection, not a separate role table |
-| Reserved name | `anonymous` can never be registered as a real public key member | The user chose the reserved name |
-| Machine gate | `security.allow-anonymous-connection` under the daemon preference, default `false`, with schema and generated headers | The user set the machine gate and asked for schema work |
-| Client entrance | Global `--anonymous` flag | The user chose the flag |
-| Anonymous transport | Still encrypted with an ephemeral signing key, no Vault member key is looked up | The user kept the handshake encrypted |
-| Owner states | `self`, `unowned`, and `other` | The user corrected the three-state model |
-| Hold mapping | `hold_unowned = true`, `hold_self = true`, `hold_others = false` for internal | The user confirmed the old `hold_unheld` row was a documentation error |
-| Read refusal | `ActionError::Denied`, exit code 153, with fixed bilingual text | The user chose read denied error |
-| Write refusal | New `Denied` result variants, separate from `Refused` and `HeldBy` | The user chose write denied result |
-| `fetch` coverage | Every read-only action except the handshake and capability negotiation | The user chose all read-only actions |
-| Sync owner lookup | Permission is checked by the owner of the Layout entry behind the unit | The user chose Layout entry ownership |
-| Force up | `sync_force_up_*` keys exist in the matrix but stay inert in this plan | The user asked to keep `--force-up` open |
-| Default permission | A missing `[vault_config.permission]` denies every action for every role | No compatibility path is wanted, and a Vault with no administrator still starts by hand edit |
-| C ABI | Keep scalar accessors such as `admin_count` and `admin_at`, now reading `permission.admins`. Do not expose the override map across C | The opaque config handle carries ordinary data, and no complex map has a C shape |
+| Decision                   | Value                                                                                                                                | Why                                                                                           |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Output of this round       | This plan only, no source edit and no build or test run                                                                              | The user asked to plan it                                                                     |
+| Branch                     | `wip/daemon-permissions`                                                                                                             | Work branches off `main`                                                                      |
+| Base commit                | `1fa47175`                                                                                                                           | Tree the plan was written against after #10                                                   |
+| Configuration location     | `vault.toml`, `[vault_config.permission]`                                                                                            | The user set the Vault-level location                                                         |
+| Compatibility              | No migration, `[auth] admins` stops granting anything                                                                                | 0.5 introduced Daemon negotiation, so the format breaks here                                  |
+| Administrator list         | `permission.admins`                                                                                                                  | The user chose this exact key                                                                 |
+| Name lists                 | `permission.whitelist` and `permission.blacklist` as arrays                                                                          | The user asked for two arrays under `permission`                                              |
+| Overrides                  | `permission.overrides."<member>"` holds sparse per-action booleans and `type = "allow"                                               | "deny"`                                                                                       | The user kept per-action exceptions and asked that overrides carry only action booleans |
+| Override resolution        | Explicit keys override the role. `type` supplies the default for keys the override omits                                             | This is the user's "overrides before roles" rule                                              |
+| Role order                 | `admin`, then `blacklisted`, then `whitelisted`, then `internal`, then `external`                                                    | The user chose this order for keys no override writes                                         |
+| Blacklist versus whitelist | A member in both takes the blacklisted role. An override written for that member still wins for its explicit keys                    | The blacklist vetoes the whitelist in role selection, while explicit exceptions stay explicit |
+| Internal versus external   | A member found by key is internal. A member without a key is external                                                                | The user set this rule                                                                        |
+| Anonymous role             | The reserved name `anonymous` is evaluated as `external`, and `overrides."anonymous"` may still change individual keys               | Anonymous is a keyless external connection, not a separate role table                         |
+| Reserved name              | `anonymous` can never be registered as a real public key member                                                                      | The user chose the reserved name                                                              |
+| Machine gate               | `security.allow-anonymous-connection` under the daemon preference, default `false`, with schema and generated headers                | The user set the machine gate and asked for schema work                                       |
+| Client entrance            | Global `--anonymous` flag                                                                                                            | The user chose the flag                                                                       |
+| Anonymous transport        | Still encrypted with an ephemeral signing key, no Vault member key is looked up                                                      | The user kept the handshake encrypted                                                         |
+| Owner states               | `self`, `unowned`, and `other`                                                                                                       | The user corrected the three-state model                                                      |
+| Hold mapping               | `hold_unowned = true`, `hold_self = true`, `hold_others = false` for internal                                                        | The user confirmed the old `hold_unheld` row was a documentation error                        |
+| Read refusal               | `ActionError::Denied`, exit code 153, with fixed bilingual text                                                                      | The user chose read denied error                                                              |
+| Write refusal              | New `Denied` result variants, separate from `Refused` and `HeldBy`                                                                   | The user chose write denied result                                                            |
+| `fetch` coverage           | Every read-only action except the handshake and capability negotiation                                                               | The user chose all read-only actions                                                          |
+| Sync owner lookup          | Permission is checked by the owner of the Layout entry behind the unit                                                               | The user chose Layout entry ownership                                                         |
+| Rewind                     | `sync_rewind_*` gates `--rewind-path` and `--rewind-all`; the daemon checks it on a proven lower-version `set_remote`                | #10 renamed `--force-up`; no rewind flag crosses the wire                                     |
+| Default permission         | A missing `[vault_config.permission]` denies every action for every role                                                             | No compatibility path is wanted, and a Vault with no administrator still starts by hand edit  |
+| C ABI                      | Keep scalar accessors such as `admin_count` and `admin_at`, now reading `permission.admins`. Do not expose the override map across C | The opaque config handle carries ordinary data, and no complex map has a C shape              |
 
 ### Permission matrix
 
@@ -76,9 +76,9 @@ sync_down_self = true
 sync_up_others = false
 sync_up_unowned = false
 sync_up_self = true
-sync_force_up_others = false
-sync_force_up_unowned = false
-sync_force_up_self = true
+sync_rewind_others = false
+sync_rewind_unowned = false
+sync_rewind_self = true
 create_entry = true
 
 [vault_config.permission.roles.external]
@@ -104,9 +104,9 @@ sync_down_self = false
 sync_up_others = false
 sync_up_unowned = false
 sync_up_self = false
-sync_force_up_others = false
-sync_force_up_unowned = false
-sync_force_up_self = false
+sync_rewind_others = false
+sync_rewind_unowned = false
+sync_rewind_self = false
 create_entry = false
 
 [vault_config.permission.roles.blacklisted]
@@ -132,9 +132,9 @@ sync_down_self = false
 sync_up_others = false
 sync_up_unowned = false
 sync_up_self = false
-sync_force_up_others = false
-sync_force_up_unowned = false
-sync_force_up_self = false
+sync_rewind_others = false
+sync_rewind_unowned = false
+sync_rewind_self = false
 create_entry = false
 
 [vault_config.permission.roles.whitelisted]
@@ -160,9 +160,9 @@ sync_down_self = true
 sync_up_others = true
 sync_up_unowned = true
 sync_up_self = true
-sync_force_up_others = true
-sync_force_up_unowned = true
-sync_force_up_self = true
+sync_rewind_others = true
+sync_rewind_unowned = true
+sync_rewind_self = true
 create_entry = true
 
 [vault_config.permission.roles.admin]
@@ -188,9 +188,9 @@ sync_down_self = true
 sync_up_others = true
 sync_up_unowned = true
 sync_up_self = true
-sync_force_up_others = true
-sync_force_up_unowned = true
-sync_force_up_self = true
+sync_rewind_others = true
+sync_rewind_unowned = true
+sync_rewind_self = true
 create_entry = true
 
 [vault_config.permission.overrides."user-1234"]
@@ -209,27 +209,27 @@ create_entry = false
 
 The handshake and capability negotiation stay open. These ids are gated by `fetch`:
 
-| ID | Action |
-| --- | --- |
-| 6 | `ls-remote` |
-| 8 | `ls-remote-index` |
-| 9 | `read-remote-index` |
-| 10 | `fetch-layout` |
-| 17 | `bring-remote-index` |
-| 18 | `fetch-ignore-rules` |
+| ID  | Action               |
+| --- | -------------------- |
+| 6   | `ls-remote`          |
+| 8   | `ls-remote-index`    |
+| 9   | `read-remote-index`  |
+| 10  | `fetch-layout`       |
+| 17  | `bring-remote-index` |
+| 18  | `fetch-ignore-rules` |
 
 ### Fixed user-facing text
 
 Use these strings verbatim. Do not invent alternatives during implementation.
 
-| Key | en | zh-CN |
-| --- | --- | --- |
-| `--anonymous` help | `Connect without naming a Vault member` | `不指定保险库成员而建立连接` |
-| `security.allow-anonymous-connection` description | `Whether the daemon accepts connections that name no Vault member` | `守护进程是否接受不指定保险库成员的连接` |
-| `err_denied` | `The Vault refused the action for this member` | `保险库拒绝了该成员执行此动作` |
-| `err_denied_help` | `Ask the Vault administrator to change the Vault's permission configuration` | `请让保险库管理员修改保险库的权限配置` |
-| write `Denied` result | `The Vault refused this change for this member` | `保险库拒绝了该成员执行此更改` |
-| anonymous refused by machine | `This machine does not allow anonymous connections to its daemon` | `本机不允许匿名连接到其守护进程` |
+| Key                                               | en                                                                           | zh-CN                                    |
+| ------------------------------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------- |
+| `--anonymous` help                                | `Connect without naming a Vault member`                                      | `不指定保险库成员而建立连接`             |
+| `security.allow-anonymous-connection` description | `Whether the daemon accepts connections that name no Vault member`           | `守护进程是否接受不指定保险库成员的连接` |
+| `err_denied`                                      | `The Vault refused the action for this member`                               | `保险库拒绝了该成员执行此动作`           |
+| `err_denied_help`                                 | `Ask the Vault administrator to change the Vault's permission configuration` | `请让保险库管理员修改保险库的权限配置`   |
+| write `Denied` result                             | `The Vault refused this change for this member`                              | `保险库拒绝了该成员执行此更改`           |
+| anonymous refused by machine                      | `This machine does not allow anonymous connections to its daemon`            | `本机不允许匿名连接到其守护进程`         |
 
 ## Steps
 
@@ -272,19 +272,19 @@ Use these strings verbatim. Do not invent alternatives during implementation.
 ### S7. Add owner classification and `Denied` results to Layout writes
 
 - **Files**: `modules/daemon/src/actions/layout_remote.rs:53`, `modules/daemon/src/actions/layout_remote.rs:460`, `modules/daemon/src/actions/layout_remote.rs:489`, `modules/daemon/src/actions/layout_remote.rs:516`, `modules/daemon/src/actions/layout_remote.rs:542`, `modules/daemon/src/actions/layout_remote.rs:643`, `modules/daemon/src/actions/layout_remote.rs:691`, `modules/daemon/src/actions/layout_remote.rs:713`, `modules/daemon/src/actions/layout_remote.rs:780`, `modules/daemon/src/actions/layout_remote.rs:830`, `modules/daemon/src/actions/request_ownership.rs`, `modules/daemon/src/actions/giveup_ownership.rs`, `modules/daemon/src/actions/move_remote_path.rs`, `modules/daemon/src/actions/create_remote_entry.rs`, `modules/daemon/src/actions/set_remote_version.rs`, `modules/daemon/src/actions/write_remote_entries.rs`, `modules/daemon/src/actions/remove_remote_path.rs`, `app/cli/rola/src/layout/cmd_layout_path.rs:417`, `app/cli/rola/src/layout/cmd_layout_path.rs:464`, `app/cli/rola/src/layout/cmd_layout_path.rs:710`
-- **Change**: Add `OwnerState::of(owner, me)` in `layout_remote.rs`. Replace the `admin: bool` argument of `remote_write` and `remote_transact` with `&PermissionConfig`. In `take` and `giveup`, classify the entry owner and check `hold_*` and `giveup_*` before any holder conflict check. In `move_remote`, accept a permission predicate from the caller. `move-remote-path` uses `move_*` for ordinary moves and `soft_delete_*` when the destination starts with `@/removed/`. In `create_remote` and `set_remote`, check `create_entry` and `sync_up_*` respectively. In `remove_remote`, check `hard_delete_*`. Add `Denied` to `Ownership`, `OwnershipKind`, `PathMove`, `PathMoveKind`, `EntryWrite`, its exported kind, `EntryRemove`, and `RemoveKind`, then update every conversion and exhaustive match. Keep `Refused` and `HeldBy` for the cases where permission was granted but another member holds the entry. In `rola`, map each new `Denied` result to one `ErrorPermissionDenied` type using the fixed write text and exit code 153.
+- **Change**: Add `OwnerState::of(owner, me)` in `layout_remote.rs`. Replace the `admin: bool` argument of `remote_write` and `remote_transact` with `&PermissionConfig`. In `take` and `giveup`, classify the entry owner and check `hold_*` and `giveup_*` before any holder conflict check. In `move_remote`, accept a permission predicate from the caller. `move-remote-path` uses `move_*` for ordinary moves and `soft_delete_*` when the destination starts with `@/removed/`. In `create_remote` and `set_remote`, check `create_entry` and `sync_up_*` respectively; `set_remote` checks `sync_rewind_*` instead when the write is a proven lower version, see S8. In `remove_remote`, check `hard_delete_*`. Add `Denied` to `Ownership`, `OwnershipKind`, `PathMove`, `PathMoveKind`, `EntryWrite`, its exported kind, `EntryRemove`, and `RemoveKind`, then update every conversion and exhaustive match. Keep `Refused` and `HeldBy` for the cases where permission was granted but another member holds the entry. In `rola`, map each new `Denied` result to one `ErrorPermissionDenied` type using the fixed write text and exit code 153.
 - **Verify**: `cargo test -p rorolala-daemon`, `cargo test -p rola`, and `cargo ci integration-test`
 
-### S8. Gate sync directions by Layout entry owner
+### S8. Gate sync directions and rewinds by Layout entry owner
 
-- **Files**: `modules/daemon/src/actions/sync_storage.rs:363`, `modules/daemon/src/actions/sync_storage.rs:444`, `modules/daemon/src/actions/sync_all.rs:75`, `modules/daemon/src/actions/sync_hashes.rs:69`, `modules/daemon/src/actions/sync_index.rs:77`, `modules/daemon/src/actions/sync_tree.rs:70`, `modules/layout/src/layout.rs:544`
-- **Change**: Add `owner_for_key(ctx, key)` in the daemon. It reads the Vault Layout through `Layout::entries()`, matches the entry whose version digest equals the storage key, and answers `OwnerState` with `unowned` when no entry resolves the key. In `carry_direction`, before a unit moves in either direction, the Vault side checks `sync_down_*` for down and `sync_up_*` for up using that owner state. If the check fails, stop with `ActionError::Denied` before the sender writes the unit. Apply the same check where `sync-index-all` and `sync-tree` choose their up and down key sets. `grant` keeps its current role of concurrency negotiation and gains no permission meaning. The `sync_force_up_*` keys stay in the config and remain unused in this step.
-- **Verify**: `cargo test -p rorolala-daemon` and `cargo ci integration-test`
+- **Files**: `modules/daemon/src/actions/sync_storage.rs:363`, `modules/daemon/src/actions/sync_storage.rs:444`, `modules/daemon/src/actions/sync_all.rs:75`, `modules/daemon/src/actions/sync_hashes.rs:69`, `modules/daemon/src/actions/sync_index.rs:77`, `modules/daemon/src/actions/sync_tree.rs:70`, `modules/daemon/src/actions/layout_remote.rs:830`, `modules/layout/src/layout.rs:544`
+- **Change**: Add `owner_for_key(ctx, key)` in the daemon. It reads the Vault Layout through `Layout::entries()`, matches the entry whose version digest equals the storage key, and answers `OwnerState` with `unowned` when no entry resolves the key. In `carry_direction`, before a unit moves in either direction, the Vault side checks `sync_down_*` for down and `sync_up_*` for up using that owner state. If the check fails, stop with `ActionError::Denied` before the sender writes the unit. Apply the same check where `sync-index-all` and `sync-tree` choose their up and down key sets. In `set_remote`, before the holder check, read the Vault's current entry and the incoming version; if the incoming version is a proven ancestor of the Vault's current version, check `sync_rewind_*`, otherwise `sync_up_*`. The proof walks the Vault's index at `INDEX_DIR` with `VCSIndex`, the way `Relations::descends` does (`src/write/sync.rs:632-658`). No rewind flag crosses the wire: `--rewind-path` and `--rewind-all` are client-side directions that produce a `set_remote` with a lower version. A write that is not proven below uses `sync_up_*` and is not a rewind. `--rewind-all` never writes an entry this account does not hold; it receives it as it would without the flag. The `sync_rewind_*` keys are now used.
+- **Verify**: `cargo test -p rorolala-daemon` and `cargo ci integration-test`; tests for a proven lower version allowed by `sync_rewind_self`, denied by `sync_rewind_self = false`, and a normal up still checked by `sync_up_*`
 
 ### S9. Update documentation, changelog, and translations
 
-- **Files**: `book/app/daemon/actions.md:81`, `book/concepts/account-and-key.md:48`, `book/concepts/vault.md:43`, `dev/CHANGELOG-DETAILS.md:5`, `app/cli/rola/i18n/error/action.yml`, `app/cli/rola/i18n/error/layout.yml`, `app/cli/rola/i18n/error/vault.yml`, `app/cli/rola/i18n/exit_codes.yml`, `app/cli/rola/i18n/cmd_global.yml` where global flag help is stated
-- **Change**: Replace the "Who may ask" table in `book/app/daemon/actions.md` with the matrix rules, including the `fetch` gate and the note that force up is not implemented. Change the Vault concept pages so `[vault_config.permission]` replaces `[auth]`. Add one `feature` entry to 0.5.0 in `dev/CHANGELOG-DETAILS.md`, marked breaking, saying that the permission format is incompatible and old `[auth] admins` grants nothing. Add the fixed strings from Decisions to the named i18n files, with `err_denied` and `err_denied_help` under `error.action`, `err_denied` under `error.layout`, and the 153 explanation under `exit_codes`. Add help for `--anonymous` to the global flag help file. Run the symbol checker on this plan and every i18n file changed.
+- **Files**: `book/app/daemon/actions.md:81`, `book/concepts/account-and-key.md:48`, `book/concepts/vault.md:43`, `book/concepts/ownership.md`, `dev/CHANGELOG-DETAILS.md:5`, `app/cli/rola/i18n/error/action.yml`, `app/cli/rola/i18n/error/layout.yml`, `app/cli/rola/i18n/error/vault.yml`, `app/cli/rola/i18n/exit_codes.yml`, `app/cli/rola/i18n/cmd_global.yml` where global flag help is stated
+- **Change**: Replace the "Who may ask" table in `book/app/daemon/actions.md` with the matrix rules, including the `fetch` gate, the `sync_rewind_*` gate, and the `--rewind-path` / `--rewind-all` direction. Change the Vault concept pages so `[vault_config.permission]` replaces `[auth]`. Add one `feature` entry to 0.5.0 in `dev/CHANGELOG-DETAILS.md`, marked breaking, saying that the permission format is incompatible and old `[auth] admins` grants nothing. Add the fixed strings from Decisions to the named i18n files, with `err_denied` and `err_denied_help` under `error.action`, `err_denied` under `error.layout`, and the 153 explanation under `exit_codes`. Add help for `--anonymous` to the global flag help file. Run the symbol checker on this plan and every i18n file changed.
 - **Verify**: `python .agents/skills/write-documents/scripts/check_symbols.py todo/plan-daemon-permissions/README.md app/cli/rola/i18n/error/action.yml app/cli/rola/i18n/error/layout.yml app/cli/rola/i18n/error/vault.yml app/cli/rola/i18n/exit_codes.yml` and `cargo ci i18n`
 
 ### S10. Run the full gate
@@ -307,7 +307,8 @@ Use these strings verbatim. Do not invent alternatives during implementation.
 
 ## Out of scope
 
-- No implementation of `--force-up` or `sync_force_up_*` behavior.
+- No change to the rewind mechanism implemented by #10. `--rewind-path`, `--rewind-all` and `Kind::Rewind` are already in the tree; this plan only gates the Vault write.
+- No rewind flag in the C ABI or the sync request. The daemon infers a rewind from a proven lower version.
 - No migration or compatibility reader for `[auth] admins`.
 - No new action ids and no API version bump for the existing action APIs.
 - No change to the handshake or capability negotiation being open.
@@ -317,10 +318,9 @@ Use these strings verbatim. Do not invent alternatives during implementation.
 
 ## Revisions
 
-| Date | Base | What changed |
-| --- | --- | --- |
-| 2026-12-10 | aead5a7 | Initial plan from the user's decisions |
+| Date       | Base     | What changed                                                                                                                                                            |
+| ---------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-10 | aead5a7  | Initial plan from the user's decisions                                                                                                                                  |
+| 2026-12-11 | 1fa47175 | `--force-up` resolved by #10 as `--rewind-path` / `--rewind-all`; keys renamed to `sync_rewind_*`; S8 gates a proven lower-version `set_remote`; open question cleared. |
 
 ## Open questions
-
-- `--force-up` is still in development. The matrix keeps `sync_force_up_others`, `sync_force_up_unowned`, and `sync_force_up_self`, and step S8 leaves them inert. A later decision must say whether the flag crosses in the sync request and how it selects these keys. Because this list is not empty, this plan does not pass the plan skill's done test yet. The user asked for this question to stay open in this round.
