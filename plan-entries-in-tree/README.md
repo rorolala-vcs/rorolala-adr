@@ -279,7 +279,7 @@ pub struct Located {
 - **Files**: 新增 `src/write/entry.rs`，`src/write/mod.rs`，`modules/tree/src/staging.rs:91`, `:164`, `:281`, `modules/tree/src/consts.rs:18`
 - **Change**: 增加 `Position`、`Located`、`locate`、`write_back`、`projection_of`。`locate` 先查 Layout，再查最近的树和 staged 结构里的 entry；tree target 内部按 Q3 递归，用 visited set 防环。`write_back` 在 `Staging::lock` 保护下替换 staged 结构里的 entry，写回 staging，并写入 U/V 记录。增加 `EntryUpdate` 和 `Staging` 的 `entry_updates`、`write_entry_updates`、`record_entry_update`；`STAGED_ENTRIES = "entries"` 放在 staging 目录里；`clear` 一起删除。写 staged 结构后按 recorded 与 staged 的差异重算记录，所有写 staging 的路径共用这个 helper。`projection_of` 从 version 经 variant 的 `storage_hash` 得到投影 key。增加 entry occurrence 遍历，供 S14 和 S15 使用。
 - **Verify**: `cargo ci test -p librorolala`，`cargo ci test -p rorolala-tree`
-- **Status**: pending
+- **Status**: done 2026-12-11
 
 ### S5. 让 track 作用于 entry、树内普通文件和 tree target
 
@@ -476,6 +476,7 @@ pub struct Located {
 | 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                           |
 | 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                  |
 | 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                           |
+| 2026-12-11 | 1fa47175 | S4：`write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。                                       |
 
 ## Resolved questions
 
