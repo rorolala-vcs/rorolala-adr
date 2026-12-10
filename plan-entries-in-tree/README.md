@@ -1,12 +1,12 @@
 ---
-base-commit: ea95549
+base-commit: 1fa47175
 date: 2026-12-11
 work-on: wip/entries-in-tree
 ---
 
 # 树内条目（entry）
 
-> 状态：可执行。Q1 到 Q11 已定，`## Open questions` 为空。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -54,6 +54,16 @@ work-on: wip/entries-in-tree
 - `src/write/sync_apply.rs:871` 的 `receive_tree` 把结构写回工作区，`:911` 的 `remove_stale` 删除旧结构命名的路径。
 - `src/gc.rs:305` 的 `expand` 按节点走，`:341` 处理每个节点条目。
 - `modules/status/src/existence.rs:192` 用 `read_structure` 判断树的内容是否齐全。
+
+### align 现在怎样看树
+
+- `settle_outcome` 在 `src/write/align.rs:616` 到 `:651` 用 `find_tracked_tree` 找最近的树。`Restore` 和 `RestoreDelete` 在 `:622` 路由到整棵树；`RestoreModify` 和 `RestoreStaged` 在 `:632` 路由到树内单个文件；`Rename`、`Delete`、`Move` 和 `RestoreMove` 在 `:645` 继续走外层的 `after_tree`。
+- `after_tree` 在 `src/write/align.rs:1147` 读 `tree_diff_remembering` 生成 `TreeDiff`。`TreeDiff` 把树当一个 Layout 条目，不读树内部；树内路径不在 `lost`、`renamed` 或 `untagged` 里。
+- `delete` 在 `src/write/align.rs:1907` 要求 `diff.lost.contains(path)`，`assert_move` 在 `:2221` 要求 `diff.lost` 或 `diff.renamed` 且 `layout.id_of(path)` 有值，`rename` 在 `:2105` 要求 `rename_of(diff, path)`。树内路径没有 Layout id，也不在外层 diff 里，因此这些模式会以 `NotLost` 或 `NoRename` 拒绝。
+- 用户审计的三个例子现在都失败：`rola align tree/file --delete` 拒绝，`rola align tree/file --move outside` 拒绝，`rola align tree/file --restore-delete` 在 `:622` 把整个树恢复，而不是恢复这个文件。
+- `restore_tree_file` 在 `src/write/align.rs:1623` 只处理 `RestoreModify` 和 `RestoreStaged`，其它模式在 `:1689` 返回 `TreeUnsupported`。
+- `write_tree_entry` 在 `src/write/align.rs:1696` 只处理 `File`、`Symlink` 和 `Directory`，没有 entry 分支。
+- `rola align` 在 `app/cli/rola/src/cmd_align.rs:324` 打开 journal，记录 Layout 和文件效果。树内 entry 或普通文件的 staging 变化需要 `TreeStaged` 效果，否则 `rola undo` 回退不了。
 
 ## Data model
 
@@ -171,34 +181,74 @@ pub struct Located {
 - tree target 的 entry：`track` 进入子结构，先递归处理其中的 entry，再用子工作创建新的子版本，更新父 entry 的 version 和 `projection`，记 `V`。子版本先写 index，再写父 entry，失败时父 entry 不变。
 - 树内普通目录：本轮不创建新的 tree entry，仍按普通目录工作处理。新 tree entry 的创建是第二阶段。
 
+## align 边界
+
+`rola align` 只处理树内 entry。普通文件没有 uuid 和 version，删除、移动和 rename 不在 align 的范围内；它们由 `tree add`、`track` 或 `fs-ops` 处理，`tree status` 把普通文件的移动直接视作删除和新建。align 必须先按树的 staged 或 recorded 结构和树的 `TreeStatus` 读 entry，而不是用外层 `TreeDiff`。
+
+| 场景                                                    | 行为                                                                                                                                                                        |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 树内 entry 被外部删除，`--delete`                       | 树的 staging 移除 entry，记 U/V；树的 version 由 `track` 提交                                                                                                               |
+| 树内 entry 移动，`--move`                               | 树 staging 移动 entry 路径，保留 uuid 和 version                                                                                                                            |
+| 树间 entry 移动，`--move`                               | 源树 staging 删除，目标树 staging 创建；保留 uuid 和 version                                                                                                                |
+| 树内 entry 到树外，`--move`                             | 树 staging 删除；外部新增 Layout 条目，保留同一个 uuid、version 和记录；目标 tree target 写 `.rola-tree`、baseline 和 local id；外部已有同 uuid 的 Layout 条目时 align 失败 |
+| 树外 Layout entry 到树内，`--move`                      | 外部移除 Layout 条目；树 staging 创建同 uuid、version 的 entry                                                                                                              |
+| 树内 entry 移动被 reading 找到，`--rename` 或 `--break` | 用树的 `TreeStatus` 的 rename 检测确认或撤销，不用外层 `TreeDiff`                                                                                                           |
+| 树内 entry，`--restore-delete` 或 `--restore-move`      | 只恢复这个 entry，不恢复整棵树                                                                                                                                              |
+| 树内普通文件                                            | 不由 align 处理；返回 `NotAnEntry`，提示用 `tree add`、`track` 或 `fs-ops`                                                                                                  |
+| 树外普通文件                                            | 不由 align 处理                                                                                                                                                             |
+| journal 和 undo                                         | align 的树 staging 变化写 `TreeStaged`，带 structure、conflicts 和 U/V 的前后状态                                                                                           |
+| 提交                                                    | align 只写 staging，树的 version 由 `track` 提交                                                                                                                            |
+
+### 已确认的 align 规则
+
+- align 只处理 entry。普通文件的删除、移动和 rename 不在 align 的范围内。
+- 普通文件的移动视作删除和新建，由 `tree add`、`track` 或 `fs-ops` 记录。
+- 树内 entry 移动是 entry move，不是删除加创建。
+- 树间 entry 移动是源树删除、目标树新增，两棵树的 staging 各写一条。
+- 树内 entry 到树外是内部删除、外部新增 Layout 条目，保留同一个 uuid 和 version；外部已有同 uuid 的 Layout 条目时 align 失败。反向是外部删除 Layout 条目、内部新增 entry。
+- 删除只写 staging，树的 version 由 `track` 提交。
+- `--rename` 和 `--break` 用树的 `TreeStatus`。
+- `--restore-delete` 和 `--restore-move` 只作用于树内单个 entry。
+- align 的树 staging 写 `TreeStaged`，由 `rola undo` 回退。
+- 树到树移动本轮支持。
+- align 只写 staging，不自动提交树 version。
+
 ## Decisions
 
-| Decision         | Value                                                                                            | Why                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| 名字             | `entry`                                                                                          | 用户定了 entry；和 Layout 的条目同词，和 symlink 不撞名 |
-| 记录位置         | 树的 node 和 structure，不写 Layout entries                                                      | 用户要求树内条目不在 Layout                             |
-| entry 数据       | `EntryRecord`，含 `Uuid`、kind、owner、version、description、preference、projection              | 完整版本语义和投影都需要                                |
-| 节点 kind        | `Entry = 4`，`RLTN` 保持 v1                                                                      | frame 未变；旧构建拒绝 kind 4，旧树仍可读               |
-| 版本约束         | entry 的 version 不能是根版本，projection 不能是零 key                                           | 根版本没有内容，零 key 不是合法内容 key                 |
-| 树的内容变化     | entry 的任何字段变化都改变节点和树 version                                                       | 用户要求 uuid 和 version 的变化记作树内容变化           |
-| 重复 entry       | 同一 `Uuid` 可在同一棵树里出现多次，各自 pin                                                     | 用户要求同一版本可多次签入                              |
-| 写回目标         | 版本命令只写 staging，树 version 由树根的 `track` 提交                                           | Q1 A                                                    |
-| track 范围       | 已有 entry、树内普通文件；普通目录的嵌套 entry 放第二阶段                                        | Q2 B                                                    |
-| 嵌套 tree target | 本轮支持 `track` 进入 tree target，创建子版本并更新父 entry                                      | Q3 B                                                    |
-| 刷新命令         | `rola tree refresh-entries`，`sync --down-only` 调同一趟                                         | Q4 A                                                    |
-| sync 开关        | `--skip-tree-entries`                                                                            | Q4 A                                                    |
-| 刷新深度         | 递归进入 tree target，用 visited set 和深度上限防环                                              | Q3 B 和“避免循环依赖”                                   |
-| 刷新子版本       | 当前账号作 creator，message 固定为 `refresh entries`；没有账号时拒绝需要建子版本的支             | 刷新不打开编辑器，但子版本仍需要一个 creator 和 message |
-| hold/giveup      | 非 force 的 `giveup` 检查所有 occurrence；`--force` 可越过 version 和 `Changed`，永不越过 holder | Q5 和 Q10 B                                             |
-| 命名输出         | `ls-tree` 用 `160000 entry <uuid>@<version>`，symlink 保持 `120000 link <target>`                | Q6                                                      |
-| init 与移动      | `tree init` 折叠，`fs-ops mv`/`cp` 双向都做                                                      | Q7                                                      |
-| cp uuid          | 默认新 uuid；`--keep-uuid` 保持源 uuid，树外到树外报错                                           | Q7 和 Q11 B                                             |
-| mv uuid          | 始终保持 uuid，不提供 `--keep-uuid`                                                              | Q11 B                                                   |
-| U/V 记录         | staged structure 旁边加 `.rola-tree/staging/entries`                                             | Q9 A                                                    |
-| status JSON      | `kind: "entry"`，加 `uuid`、`version`、`target_kind`                                             | Q8 A                                                    |
-| 退出码           | 复用 `EC_ERR_TREE_FAILED`、`EC_ERR_SYNC`、`EC_ERR_FS_OPS_ARGUMENT` 和 `EC_ERR_FS_OPS_FAILED`     | 没有需要新字节的可分支失败                              |
-| 循环             | version 引用天生无环；拒绝 entry 指向自己或祖先树的 `Uuid`                                       | 防止刷新自指和无限增长                                  |
-| 生成文件         | C 头文件和 C# binding 只由 `cargo dev export-lib` 生成                                           | 项目规则禁止手改生成文件                                |
+| Decision         | Value                                                                                                        | Why                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| 名字             | `entry`                                                                                                      | 用户定了 entry；和 Layout 的条目同词，和 symlink 不撞名 |
+| 记录位置         | 树的 node 和 structure，不写 Layout entries                                                                  | 用户要求树内条目不在 Layout                             |
+| entry 数据       | `EntryRecord`，含 `Uuid`、kind、owner、version、description、preference、projection                          | 完整版本语义和投影都需要                                |
+| 节点 kind        | `Entry = 4`，`RLTN` 保持 v1                                                                                  | frame 未变；旧构建拒绝 kind 4，旧树仍可读               |
+| 版本约束         | entry 的 version 不能是根版本，projection 不能是零 key                                                       | 根版本没有内容，零 key 不是合法内容 key                 |
+| 树的内容变化     | entry 的任何字段变化都改变节点和树 version                                                                   | 用户要求 uuid 和 version 的变化记作树内容变化           |
+| 重复 entry       | 同一 `Uuid` 可在同一棵树里出现多次，各自 pin                                                                 | 用户要求同一版本可多次签入                              |
+| 写回目标         | 版本命令只写 staging，树 version 由树根的 `track` 提交                                                       | Q1 A                                                    |
+| track 范围       | 已有 entry、树内普通文件；普通目录的嵌套 entry 放第二阶段                                                    | Q2 B                                                    |
+| 嵌套 tree target | 本轮支持 `track` 进入 tree target，创建子版本并更新父 entry                                                  | Q3 B                                                    |
+| 刷新命令         | `rola tree refresh-entries`，`sync --down-only` 调同一趟                                                     | Q4 A                                                    |
+| sync 开关        | `--skip-tree-entries`                                                                                        | Q4 A                                                    |
+| 刷新深度         | 递归进入 tree target，用 visited set 和深度上限防环                                                          | Q3 B 和“避免循环依赖”                                   |
+| 刷新子版本       | 当前账号作 creator，message 固定为 `refresh entries`；没有账号时拒绝需要建子版本的支                         | 刷新不打开编辑器，但子版本仍需要一个 creator 和 message |
+| hold/giveup      | 非 force 的 `giveup` 检查所有 occurrence；`--force` 可越过 version 和 `Changed`，永不越过 holder             | Q5 和 Q10 B                                             |
+| 命名输出         | `ls-tree` 用 `160000 entry <uuid>@<version>`，symlink 保持 `120000 link <target>`                            | Q6                                                      |
+| init 与移动      | `tree init` 折叠，`fs-ops mv`/`cp` 双向都做                                                                  | Q7                                                      |
+| cp uuid          | 默认新 uuid；`--keep-uuid` 保持源 uuid，树外到树外报错                                                       | Q7 和 Q11 B                                             |
+| mv uuid          | 始终保持 uuid，不提供 `--keep-uuid`                                                                          | Q11 B                                                   |
+| U/V 记录         | staged structure 旁边加 `.rola-tree/staging/entries`                                                         | Q9 A                                                    |
+| status JSON      | `kind: "entry"`，加 `uuid`、`version`、`target_kind`                                                         | Q8 A                                                    |
+| 退出码           | 复用 `EC_ERR_TREE_FAILED`、`EC_ERR_SYNC`、`EC_ERR_FS_OPS_ARGUMENT`、`EC_ERR_FS_OPS_FAILED` 和 `EC_ERR_ALIGN` | 没有需要新字节的可分支失败                              |
+| 循环             | version 引用天生无环；拒绝 entry 指向自己或祖先树的 `Uuid`                                                   | 防止刷新自指和无限增长                                  |
+| 生成文件         | C 头文件和 C# binding 只由 `cargo dev export-lib` 生成                                                       | 项目规则禁止手改生成文件                                |
+| align 范围       | 只处理树内 entry；普通文件由 `tree add`、`track` 或 `fs-ops` 处理                                            | 普通文件没有 uuid 和 version                            |
+| align 树内移动   | entry move，保留 uuid 和 version；不是删除加创建                                                             | 用户确认                                                |
+| align 树间移动   | 源树删除，目标树新增，两棵树各写 staging                                                                     | 用户确认                                                |
+| align 树↔外      | 外部 Layout 条目增减，内部 entry 创建删除，保留同 uuid；外部已有同 uuid 时失败                               | 用户确认                                                |
+| align 删除/提交  | 只写 staging，树 version 由 `track` 提交                                                                     | Q1                                                      |
+| align rename     | `--rename` 和 `--break` 用树的 `TreeStatus`；restore 只作用于单个 entry                                      | 用户确认                                                |
+| align journal    | `TreeStaged` 带 structure、conflicts 和 U/V                                                                  | 复用 `plan-path-commands`                               |
+| align 树到树     | 本轮支持                                                                                                     | 用户确认                                                |
 
 ## Steps
 
@@ -332,9 +382,37 @@ pub struct Located {
 - **Verify**: `cargo ci generated`，`cargo changelog`
 - **Status**: pending
 
+### S18. 让 align 按树内结构读路径
+
+- **Files**: `src/write/align.rs:616`, `:1147`, `:1382`, `:1907`, `:2105`, `:2221`, `src/write/entry.rs`
+- **Change**: `settle_outcome` 对树内路径不再只靠 `find_tracked_tree` 和外层 `TreeDiff`。它读树的 staged 或 recorded 结构和树的 `TreeStatus`，只处理 entry；树内普通文件返回 `NotAnEntry`。外层 `TreeDiff` 只用于树外 Layout 路径。`select`、`delete`、`rename`、`assert_move` 和 `restore_move` 按这个 reading 判定。
+- **Verify**: `cargo ci test -p librorolala` 的新单元测试覆盖树内 entry、树内普通文件被拒绝、树外路径和嵌套 tree target
+- **Status**: pending
+
+### S19. 让 align 处理树内删除和跨树移动
+
+- **Files**: `src/write/align.rs:1907`, `:2221`, `:2319`, `src/write/entry.rs`, `modules/tree/src/staging.rs`, `src/write/tree_remove.rs`, `app/cli/rola/src/cmd_align.rs:324`
+- **Change**: `--delete` 对树内 entry 移除 entry 并重算 U/V。`--move` 按 `## align 边界` 的表处理树内到树外、树外到树内、树内和树到树：entry 保留 uuid 和 version；树内 entry 移到树外时外部新增同 uuid 的 Layout 条目，外部已有该 uuid 时拒绝；目标 tree target 写 `.rola-tree`、baseline 和 local id。树内普通文件不进入这些分支。align 的 journal 写 `TreeStaged`，带 structure、conflicts 和 U/V 的前后状态。
+- **Verify**: 集成用例覆盖用户审计的三个例子：外部删除树内 entry、树内 entry 移到树外、移动断言成功；再加树外移入、树到树、外部 uuid 冲突和普通文件被拒绝
+- **Status**: pending
+
+### S20. 让 align 的 rename、break 和 restore 处理树内路径
+
+- **Files**: `src/write/align.rs:1623`, `:1696`, `:2105`, `:2172`, `:2319`, `modules/tree/src/status.rs`, `src/write/tree.rs`
+- **Change**: `--rename` 和 `--break` 对树内 entry 移动用树的 `TreeStatus` 的 rename 判定，确认或撤销树 staging 里的移动。`--restore-delete` 和 `--restore-move` 对树内 entry 只恢复这个 entry，不再把 `RestoreDelete` 路由到整棵树。`write_tree_entry` 和 `restore_tree` 增加 entry 分支：file target 写 `projection` 的内容，tree target 写子结构。树内普通文件不进入这些分支。
+- **Verify**: `cargo ci test -p librorolala`；树内 entry 的 rename、break、restore-delete、restore-move 的集成用例；普通文件被拒绝
+- **Status**: pending
+
+### S21. align 的文案、测试和导出
+
+- **Files**: `app/cli/rola/src/cmd_align.rs`, `app/cli/rola/i18n/cmd_align.yml`, `tests/cli`, `dev/CHANGELOG-DETAILS.md`
+- **Change**: 更新 `rola align` 的 help 和错误文案，说明 align 只处理树内 entry，普通文件请用 `tree add`、`track` 或 `fs-ops`；补用户审计场景、普通文件拒绝、journal/undo 和跨树移动的测试；changelog 记这一轮。
+- **Verify**: `cargo ci i18n`，`cargo ci integration-test`，`cargo changelog`
+- **Status**: pending
+
 ## Verification
 
-这次改动触及 `modules/tree`、`modules/workspace-analyze`、`modules/status`、`librorolala`、`app/cli/rola`、i18n、C ABI 和 C# binding。实现完成后按顺序跑：
+这次改动触及 `modules/tree`、`modules/workspace-analyze`、`modules/status`、`librorolala`、`app/cli/rola` 的 `align`、`tree` 和 `sync`、i18n、C ABI、C# binding 以及 journal/undo。实现完成后按顺序跑：
 
 1. `cargo ci fmt-check`
 2. `cargo ci i18n`
@@ -355,6 +433,7 @@ pub struct Located {
 
 - 根级 `rola cp`、`rola mv`、`rola rm` 和 `--stage-in-tree`。这些由 `todo/plan-path-commands` 负责；本计划提供它们需要的解析和写回 API。
 - 树内普通目录创建新的 tree entry。Q2 B 放到第二阶段。
+- 树内普通文件的删除、移动和 rename。它们由 `tree add`、`track` 或 `fs-ops` 处理，align 只处理 entry。
 - Desktop 的完整详情面板。本轮只保证 entry 作为叶子可见并可带标记。
 - 旧树迁移。kind 4 是增量，旧树不需要迁移。
 - 跨 Workspace 的同 UUID occurrence 检查。`hold`/`giveup` 只检查当前 Workspace。
@@ -366,31 +445,35 @@ pub struct Located {
 
 下面的文案实现时逐字复制。`%{path}`、`%{uuid}` 这类占位符沿用现有 i18n 的写法。
 
-| Key                                | en                                                                | zh-CN                                         |
-| ---------------------------------- | ----------------------------------------------------------------- | --------------------------------------------- |
-| `tree.help` 行                     | `{refresh-entries} [TREE] "Refresh the entries a tree records"`   | `{refresh-entries} [树] "刷新树内记录的条目"` |
-| `tree.refresh_entries.description` | `Refresh the entries a tree records`                              | `刷新树内记录的条目`                          |
-| `tree.refresh_entries.complete`    | `Refresh the entries a tree records`                              | `刷新树内记录的条目`                          |
-| `sync.help` 行                     | `--skip-tree-entries "Do not refresh the entries a tree records"` | `--skip-tree-entries "不刷新树内记录的条目"`  |
-| `sync.complete.skip_tree_entries`  | `Skip the entries a tree records`                                 | `跳过树内记录的条目`                          |
-| `fs_ops.cp.help` 行                | `--keep-uuid "Keep the entry UUID"`                               | `--keep-uuid "保留条目的 UUID"`               |
-| `fs_ops.complete.keep_uuid`        | `Keep the entry UUID`                                             | `保留条目的 UUID`                             |
-| `fs_ops.err_keep_uuid_outside`     | `--keep-uuid needs a tree on one side`                            | `--keep-uuid 需要有一侧在树内`                |
-| `tree.refresh_entries.updated`     | `Updated %{path}`                                                 | `已更新 %{path}`                              |
-| `tree.refresh_entries.blocked`     | `Blocked %{path}: the work is modified`                           | `跳过 %{path}：工作区已修改`                  |
-| `tree.refresh_entries.unknown`     | `Unknown %{path}: no version to refresh from`                     | `无法刷新 %{path}：没有可用的版本`            |
-| `status.entry`                     | `entry`                                                           | `条目`                                        |
-| `status.entry_uuid_updated`        | `UUID updated`                                                    | `UUID 已更新`                                 |
-| `status.entry_version_updated`     | `Version updated`                                                 | `版本已更新`                                  |
+| Key                                | en                                                                                                                            | zh-CN                                                                                               |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `tree.help` 行                     | `{refresh-entries} [TREE] "Refresh the entries a tree records"`                                                               | `{refresh-entries} [树] "刷新树内记录的条目"`                                                       |
+| `tree.refresh_entries.description` | `Refresh the entries a tree records`                                                                                          | `刷新树内记录的条目`                                                                                |
+| `tree.refresh_entries.complete`    | `Refresh the entries a tree records`                                                                                          | `刷新树内记录的条目`                                                                                |
+| `sync.help` 行                     | `--skip-tree-entries "Do not refresh the entries a tree records"`                                                             | `--skip-tree-entries "不刷新树内记录的条目"`                                                        |
+| `sync.complete.skip_tree_entries`  | `Skip the entries a tree records`                                                                                             | `跳过树内记录的条目`                                                                                |
+| `fs_ops.cp.help` 行                | `--keep-uuid "Keep the entry UUID"`                                                                                           | `--keep-uuid "保留条目的 UUID"`                                                                     |
+| `fs_ops.complete.keep_uuid`        | `Keep the entry UUID`                                                                                                         | `保留条目的 UUID`                                                                                   |
+| `fs_ops.err_keep_uuid_outside`     | `--keep-uuid needs a tree on one side`                                                                                        | `--keep-uuid 需要有一侧在树内`                                                                      |
+| `tree.refresh_entries.updated`     | `Updated %{path}`                                                                                                             | `已更新 %{path}`                                                                                    |
+| `tree.refresh_entries.blocked`     | `Blocked %{path}: the work is modified`                                                                                       | `跳过 %{path}：工作区已修改`                                                                        |
+| `tree.refresh_entries.unknown`     | `Unknown %{path}: no version to refresh from`                                                                                 | `无法刷新 %{path}：没有可用的版本`                                                                  |
+| `align.err_not_entry`              | %{path} is a plain file inside a tree: `rola align` settles tree entries. Use `tree add`, `track` or `fs-ops` for plain files | %{path} 是树内普通文件：`rola align` 只处理树内 entry。普通文件请用 `tree add`、`track` 或 `fs-ops` |
+| `align.err_not_entry_help`         | `A tree entry has its own uuid and version; a plain file does not`                                                            | `树内 entry 有自己的 uuid 和 version；普通文件没有`                                                 |
+| `status.entry`                     | `entry`                                                                                                                       | `条目`                                                                                              |
+| `status.entry_uuid_updated`        | `UUID updated`                                                                                                                | `UUID 已更新`                                                                                       |
+| `status.entry_version_updated`     | `Version updated`                                                                                                             | `版本已更新`                                                                                        |
 
 `tree ls-tree` 的 entry 行固定为 `160000 entry <uuid>@<version>\t<path>`，symlink 保持 `120000 link <target>\t<path>`。JSON 的 entry 用 `kind: "entry"`，加 `uuid`、`version`、`target_kind`，变化带 `update: "uuid"` 或 `update: "version"`。
 
 ## Revisions
 
-| Date       | Base    | What changed                                                                                                                                 |
-| ---------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-11 | ea95549 | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                   |
-| 2026-12-11 | ea95549 | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。 |
+| Date       | Base     | What changed                                                                                                                                 |
+| ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | ea95549  | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                   |
+| 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。 |
+| 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                           |
+| 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                  |
 
 ## Resolved questions
 
@@ -409,5 +492,10 @@ pub struct Located {
 - 所有权以 Vault 的 Layout 为准，entry 的 owner 是缓存；`hold`/`giveup` 成功后回写 occurrence。
 - 节点格式保留 `RLTN` v1，新增 kind 4。旧构建拒绝含 entry 的树，旧树仍可读。
 - 不新增 `tree commit`，树 version 由 `track` 在树根提交。
+- align 只处理 entry。普通文件的删除、移动和 rename 不在 align 的范围内，由 `tree add`、`track` 或 `fs-ops` 处理，`tree status` 把普通文件的移动视作删除和新建。
+- align 的树内移动是 entry move，不是删除加创建。
+- align 的树间移动是源树删除、目标树新增，两棵树的 staging 各写一条。
+- align 的树内 entry 到树外是内部删除、外部新增 Layout 条目，保留同一个 uuid 和 version；外部已有同 uuid 的 Layout 条目时 align 失败。反向是外部删除 Layout 条目、内部新增 entry。
+- align 的删除只写 staging，树的 version 由 `track` 提交；`--rename` 和 `--break` 用树的 `TreeStatus`；`--restore-delete` 和 `--restore-move` 只作用于单个 entry；树 staging 写 `TreeStaged`；树到树移动本轮支持；不自动提交树 version。
 
 ## Open questions
