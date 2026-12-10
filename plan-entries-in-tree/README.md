@@ -222,6 +222,7 @@ pub struct Located {
 | entry 数据       | `EntryRecord`，含 `Uuid`、kind、owner、version、description、preference、projection                          | 完整版本语义和投影都需要                                |
 | 节点 kind        | `Entry = 4`，`RLTN` 保持 v1                                                                                  | frame 未变；旧构建拒绝 kind 4，旧树仍可读               |
 | 版本约束         | entry 的 version 不能是根版本，projection 不能是零 key                                                       | 根版本没有内容，零 key 不是合法内容 key                 |
+| pinned 描述      | tree target 的记录另存 pinned 版本的 description key                                                         | 根节点带版本的描述，工作区无法重建，否则永远比不中      |
 | 树的内容变化     | entry 的任何字段变化都改变节点和树 version                                                                   | 用户要求 uuid 和 version 的变化记作树内容变化           |
 | 重复 entry       | 同一 `Uuid` 可在同一棵树里出现多次，各自 pin                                                                 | 用户要求同一版本可多次签入                              |
 | 写回目标         | 版本命令只写 staging，树 version 由树根的 `track` 提交                                                       | Q1 A                                                    |
@@ -257,21 +258,21 @@ pub struct Located {
 - **Files**: `modules/tree/src/structure.rs:16`, `:78`, `:202`, `:272`, `:390`, `modules/tree/src/lib.rs:31`
 - **Change**: `EntryKind` 增加 `Entry = 4`。新增 `EntryRecord`，字段是 `id`、`kind`（`rorolala_layout::EntryKind`）、`owner`、`version`、`description`、`preference`、`projection`，实现 `data()` 和 `of()`。`TreeEntry` 增加 `record: Option<EntryRecord>` 和 `TreeEntry::entry`、`record()`。`TreeStructure::build` 和 `validate_entry` 接受 entry，按 file 的父规则处理。`content_keys` 加入 file target 的 `projection`；tree target 的根 key 由 node 遍历跟随。serde 形状平铺 record 的字段：`kind: "entry"`、`uuid`、`version`、`target_kind`、`owner`、`description`、`preference`、`projection`。补 round-trip、父冲突和 content_keys 测试。
 - **Verify**: `cargo ci test -p rorolala-tree`
-- **Status**: pending
+- **Status**: done 2026-12-11
 
 ### S2. 编解码 entry 节点
 
 - **Files**: `modules/tree/src/node.rs:38`, `:60`, `:111`, `:156`, `:390`, `:537`, `:775`, `:843`, `:877`, `:941`, `:966`, `book/vcs-knowledge/tree.md:30`
 - **Change**: `NodeEntryKind` 增加 `Entry { record: EntryRecord }`。`entry_kind`、`mode`、`storage`、`node`、`target`、`flat` 增加 entry 分支。`put_entry`/`take_entry` 写入和读取上面的字节形状。`decode` 拒绝根版本、零 projection、未知 target kind 和未知 flag。`push_entries`、`Built`、`insert_built`、`build_node` 支持 entry。保留 `VERSION = 1`。更新 book 的字节说明。
 - **Verify**: `cargo ci test -p rorolala-tree`，`cargo ci doc`
-- **Status**: pending
+- **Status**: done 2026-12-11
 
 ### S3. 让 scan、status 和 merge 认识 entry
 
 - **Files**: `modules/tree/src/scan.rs:48`, `modules/tree/src/tree.rs:325`, `modules/tree/src/status.rs:123`, `:189`, `modules/tree/src/merge.rs:26`, `src/write/track.rs:2416`, `src/write/ownership.rs:1208`
 - **Change**: `scan` 增加 entry map 参数（或 `&TreeStructure`），file target 用 `projection` 验证，tree target 用子结构根 key 验证。`compare_nodes` 在通用的 kind 不匹配分支之前处理 Entry 与 File、Entry 与 Directory，报告为 `Modified` 且 kind 为 `Entry`。`merge` 按 `TreeEntry` 相等处理 entry，补测试。更新所有 `Tree::scan` 调用点。本步只做状态和读取。
 - **Verify**: `cargo ci test -p rorolala-tree`，`cargo ci test -p librorolala`
-- **Status**: pending
+- **Status**: done 2026-12-11
 
 ### S4. 增加 entry 解析、写回和 U/V 记录
 
@@ -474,6 +475,7 @@ pub struct Located {
 | 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。 |
 | 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                           |
 | 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                  |
+| 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                           |
 
 ## Resolved questions
 
