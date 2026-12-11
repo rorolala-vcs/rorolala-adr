@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S4 已完成并提交（最新 S4 提交 `5ed55908`），工作区干净。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -64,6 +64,18 @@ work-on: wip/entries-in-tree
 - `restore_tree_file` 在 `src/write/align.rs:1623` 只处理 `RestoreModify` 和 `RestoreStaged`，其它模式在 `:1689` 返回 `TreeUnsupported`。
 - `write_tree_entry` 在 `src/write/align.rs:1696` 只处理 `File`、`Symlink` 和 `Directory`，没有 entry 分支。
 - `rola align` 在 `app/cli/rola/src/cmd_align.rs:324` 打开 journal，记录 Layout 和文件效果。树内 entry 或普通文件的 staging 变化需要 `TreeStaged` 效果，否则 `rola undo` 回退不了。
+
+### track 现在怎样路由树路径
+
+- `names_tree` 现在用 `Tree::locate(...).is_ok()` 判断，所以树根和树内路径都进 tree slot、都走 `commit_tree`。
+- 现有集成用例只对树根做 `track tree`，没有用例锁住树内路径的旧行为，所以把路由收窄成「只有树根」不会踩到既有断言。
+- `write_file_version`（`src/write/index.rs:32`）可以直接复用给树版本：storage 取新根节点 key，因此「从内向外建子版本、再更新父 entry」可实现，每层是一个文件版本加若干树版本，creator/message 用本次 run 的。
+- `Changed` 需要能表示「树内位置」（Tree + 相对路径），所以 `prepare` 需要 store/index/runtime，嵌套位置的记录要从 pinned 版本里读；`enumerate` 不用改，它按 `data.version()` 比 storage，entry 的记录本来就带 version；`commit` 在写完 version 后改走 `entry::write_back`，而不是 Layout batch。
+
+### S1–S4 的落地现状
+
+- S1（`EntryRecord`、`EntryKind::Entry`）、S2（节点编解码）、S3（scan/status/merge）、S4（`src/write/entry.rs` 的解析、写回和 U/V 记录）都已完成，`rorolala-tree` 85、`librorolala` 428 全绿，fmt/i18n/clippy/check 全 0。
+- S4 的 `write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。
 
 ## Data model
 
@@ -172,14 +184,25 @@ pub struct Located {
 
 `locate` 先按 `local_path` 得到 Layout path，命中 `layout.id_of` 时返回 Layout。否则找最近的树，读 staged 结构（没有则读 recorded 结构），如果相对路径是 entry 就返回 Entry。路径落在 tree target 的 entry 内部时，按 Q3 递归进入子结构，用 visited set 防环。其余路径不是 entry。
 
-`write_back` 对 Layout 用 `layout.batch().update_entry`，对 Entry 在 `Staging::lock` 保护下读 staged 结构（没有则读 recorded），替换 entry 的记录，写回 staging，并在 U/V 记录里写下这次变化。树的版本仍由对树根的 `track` 提交。
+`write_back` 对 Layout 用 `layout.batch().update_entry`，对 Entry 在 `Staging::lock` 保护下读 staged 结构（没有则读 recorded），替换 entry 的记录，写回 staging，并在 U/V 记录里写下这次变化。树的版本仍由对树根的 `track` 提交。S4 收窄了范围：`write_back` 只写树直接持有的 entry，嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入器接管。
 
 ### track 的范围
 
+- 路由：`names_tree` 收窄成只把树根放进 tree slot。树内路径（entry、普通文件、tree target 内部）改走 entry 流程，不再整体走 `commit_tree`。现有用例只锁住树根行为，改动不破坏既有断言。
 - 已有 entry：`track` 以 entry 的 version 为 base 创建新 version，更新记录和 `projection`，写回 staging，记 `V`。
 - 树内普通文件：`track` 创建新 `Uuid`、version 和 entry，写回 staging，记 `U <path> - <uuid>`。
 - tree target 的 entry：`track` 进入子结构，先递归处理其中的 entry，再用子工作创建新的子版本，更新父 entry 的 version 和 `projection`，记 `V`。子版本先写 index，再写父 entry，失败时父 entry 不变。
 - 树内普通目录：本轮不创建新的 tree entry，仍按普通目录工作处理。新 tree entry 的创建是第二阶段。
+- `Changed` 增加「树内位置」（Tree + 相对路径）。`prepare` 因此需要 store/index/runtime，嵌套位置的记录从 pinned 版本里读；`enumerate` 不变；`commit` 写完 version 后走 `entry::write_back`，不走 Layout batch。
+- 子版本写入器：在 `src/write/entry.rs` 增加按层重建的写入器 `rebuild_above`，复用 `write_file_version`（`src/write/index.rs:32`），storage 取新根节点 key；每层一个文件版本加若干树版本，creator/message 用本次 run 的。S5 先用它，S11 的 refresh 复用同一趟。
+
+### S5 的落地顺序
+
+S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `track` 置于不可用状态。按下面的顺序做，每个子块单独编译加测过再往下：
+
+1. 抽出「子版本写入器」`rebuild_above`（`src/write/entry.rs`），单独测。已通过（9 个测试）。
+2. 收窄 `names_tree`，把只含 tree root 的路由留下、树内路径改走 entry 流程；给 `prepare` 加 entry 分支：新增 `place_of` helper 放在 `prepare` 旁边，`Changed` 表示树内位置（Tree + 相对路径），该分支需要 store/index/runtime，嵌套位置的记录从 pinned 版本里读。
+3. `commit` 写完 version 后接 `entry::write_back`，补 `tests/cli` 的两条集成用例（树内 `track` 普通文件后 `tree ls-tree` 出现 entry、`tree status` 出现 U 记录；tree target 内 `track` 后父 entry 记 V）。
 
 ## align 边界
 
@@ -227,7 +250,9 @@ pub struct Located {
 | 重复 entry       | 同一 `Uuid` 可在同一棵树里出现多次，各自 pin                                                                 | 用户要求同一版本可多次签入                              |
 | 写回目标         | 版本命令只写 staging，树 version 由树根的 `track` 提交                                                       | Q1 A                                                    |
 | track 范围       | 已有 entry、树内普通文件；普通目录的嵌套 entry 放第二阶段                                                    | Q2 B                                                    |
+| track 路由       | `names_tree` 只把树根放进 tree slot，树内路径走 entry 流程                                                   | S5 实测；现有用例只锁树根                               |
 | 嵌套 tree target | 本轮支持 `track` 进入 tree target，创建子版本并更新父 entry                                                  | Q3 B                                                    |
+| 子版本写入器     | `entry::rebuild_above` 复用 `write_file_version`，从内向外建子版本；S11 复用                                 | 已验证可整块做                                          |
 | 刷新命令         | `rola tree refresh-entries`，`sync --down-only` 调同一趟                                                     | Q4 A                                                    |
 | sync 开关        | `--skip-tree-entries`                                                                                        | Q4 A                                                    |
 | 刷新深度         | 递归进入 tree target，用 visited set 和深度上限防环                                                          | Q3 B 和“避免循环依赖”                                   |
@@ -279,14 +304,14 @@ pub struct Located {
 - **Files**: 新增 `src/write/entry.rs`，`src/write/mod.rs`，`modules/tree/src/staging.rs:91`, `:164`, `:281`, `modules/tree/src/consts.rs:18`
 - **Change**: 增加 `Position`、`Located`、`locate`、`write_back`、`projection_of`。`locate` 先查 Layout，再查最近的树和 staged 结构里的 entry；tree target 内部按 Q3 递归，用 visited set 防环。`write_back` 在 `Staging::lock` 保护下替换 staged 结构里的 entry，写回 staging，并写入 U/V 记录。增加 `EntryUpdate` 和 `Staging` 的 `entry_updates`、`write_entry_updates`、`record_entry_update`；`STAGED_ENTRIES = "entries"` 放在 staging 目录里；`clear` 一起删除。写 staged 结构后按 recorded 与 staged 的差异重算记录，所有写 staging 的路径共用这个 helper。`projection_of` 从 version 经 variant 的 `storage_hash` 得到投影 key。增加 entry occurrence 遍历，供 S14 和 S15 使用。
 - **Verify**: `cargo ci test -p librorolala`，`cargo ci test -p rorolala-tree`
-- **Status**: done 2026-12-11
+- **Status**: done 2026-12-11（提交 `5ed55908`）。`write_back` 只写树直接持有的 entry，嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。
 
 ### S5. 让 track 作用于 entry、树内普通文件和 tree target
 
 - **Files**: `app/cli/rola/src/cmd_track.rs`, `src/write/track.rs:2335`, `:1998`, `src/write/entry.rs`, `modules/tree/src/staging.rs:91`
-- **Change**: 路径解析到 file target 的 entry 时，以 entry 的 version 为 base 创建新 version，更新记录和 `projection`，写回 staging，记 `V`。路径是树内普通文件时，创建新 `Uuid`、version 和 entry，写回 staging，记 `U <path> - <uuid>`。路径是 tree target 的 entry 时，读取子结构，递归处理其中 entry，用子工作创建新子版本，更新父 entry 的 version 和 `projection`，记 `V`；子版本先写 index，失败时父 entry 不变。树内普通目录本轮不创建新 entry。树根仍走 `commit_tree`。
+- **Change**: `names_tree` 收窄成只把树根放进 tree slot；树内路径改走 entry 流程。`Changed` 增加「树内位置」（Tree + 相对路径），`prepare` 加 entry 分支并需要 store/index/runtime，`place_of` helper 放在 `prepare` 旁边，嵌套位置的记录从 pinned 版本里读；`enumerate` 不变。`commit` 写完 version 后走 `entry::write_back`，不走 Layout batch。file target 的 entry 以 entry 的 version 为 base 创建新 version，更新记录和 `projection`，记 `V`。路径是树内普通文件时，创建新 `Uuid`、version 和 entry，记 `U <path> - <uuid>`。路径是 tree target 的 entry 时，用 S5 抽出的 `rebuild_above`（在 `src/write/entry.rs`，复用 `write_file_version`，storage 取新根节点 key）从内向外建子版本，更新父 entry 的 version 和 `projection`，记 `V`；子版本先写 index，失败时父 entry 不变。树内普通目录本轮不创建新 entry。树根仍走 `commit_tree`。
 - **Verify**: `cargo ci test -p librorolala`，集成用例：树内 `track` 普通文件后 `tree ls-tree` 出现 entry，`tree status` 出现 U 记录；tree target 内 `track` 后父 entry 记 V
-- **Status**: pending
+- **Status**: in progress 2026-12-11。子块 1（`rebuild_above`）已通过 9 个测试；子块 2（`names_tree` 收窄 + `prepare` 的 entry 分支，含 `place_of`）进行中；子块 3（`commit` 接 `write_back` 与两条 `tests/cli` 用例）未开始。
 
 ### S6. 让 retrack 作用于 entry
 
@@ -337,7 +362,7 @@ pub struct Located {
 ### S11. 增加 refresh-entries 命令
 
 - **Files**: 新增 `app/cli/rola/src/tree/cmd_tree_refresh_entries.rs`，`app/cli/rola/src/tree.rs`，新增 `src/write/refresh.rs`，`app/cli/rola/i18n/cmd_tree.yml`
-- **Change**: 新增 `rola tree refresh-entries`。读目标树的 staged 或 recorded 结构，对每个直接 entry 查本地 Layout 和 Vault 缓存副本里的 head version。不同则更新记录和 `projection`，写回 staging，记 `V`，并把新内容写进工作区。tree target 递归处理子结构和其中 entry，用 visited set 和深度上限防环，从内向外创建新子版本。子版本用当前账号作 creator，message 固定为 `refresh entries`；没有账号时拒绝需要创建子版本的那一支。不提交树 version。工作区被修改的 entry 报告 blocked，不覆盖。命令带 help、description、completion、renderer、failure 和退出码。
+- **Change**: 新增 `rola tree refresh-entries`。读目标树的 staged 或 recorded 结构，对每个直接 entry 查本地 Layout 和 Vault 缓存副本里的 head version。不同则更新记录和 `projection`，写回 staging，记 `V`，并把新内容写进工作区。tree target 递归处理子结构和其中 entry，用 visited set 和深度上限防环，从内向外创建新子版本，复用 S5 的 `entry::rebuild_above`。子版本用当前账号作 creator，message 固定为 `refresh entries`；没有账号时拒绝需要创建子版本的那一支。不提交树 version。工作区被修改的 entry 报告 blocked，不覆盖。命令带 help、description、completion、renderer、failure 和退出码。
 - **Verify**: `cargo ci i18n`，集成用例：本地 head 前进后刷新，entry version 更新且树出现 staged V 记录；嵌套 entry 刷新后父 entry 记 V
 - **Status**: pending
 
@@ -469,14 +494,15 @@ pub struct Located {
 
 ## Revisions
 
-| Date       | Base     | What changed                                                                                                                                 |
-| ---------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-11 | ea95549  | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                   |
-| 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。 |
-| 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                           |
-| 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                  |
-| 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                           |
-| 2026-12-11 | 1fa47175 | S4：`write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。                                       |
+| Date       | Base     | What changed                                                                                                                                                                          |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | ea95549  | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                                                            |
+| 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。                                          |
+| 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                                                                    |
+| 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                                                           |
+| 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                                                                    |
+| 2026-12-11 | 1fa47175 | S4：`write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。                                                                              |
+| 2026-12-11 | c3e91642 | S4 已提交（`5ed55908`）。S5 改成整块做：确定 `names_tree` 收窄、`Changed`/`prepare`/`commit` 的 entry 分支，新增 `rebuild_above` 子版本写入器；S5 标为 in progress，记录子块 1 已过。 |
 
 ## Resolved questions
 
@@ -491,6 +517,7 @@ pub struct Located {
 - Q9：staging 保留完整 structure，旁边加 `.rola-tree/staging/entries` 记录 U/V；缺失时退回结构差异。
 - Q10：`--force` 是用户的显式覆盖，越过 version 和 `Changed`，永不越过 holder。
 - Q11：只有 `cp` 接受 `--keep-uuid`；`mv` 本就保持 uuid；`cp --keep-uuid` 在树外到树外报错。
+- S5 整块做，不拆成半截：子块 1 抽「子版本写入器」`rebuild_above` 并单测，子块 2 改 `names_tree` 收窄加 `prepare` 的 entry 分支（含 `place_of`），子块 3 让 `commit` 接 `write_back` 并补 `tests/cli` 两条用例。用户已确认这三步顺序。
 - 刷新递归进入 tree target，用 visited set 和深度上限防环；从内向外创建子版本，creator 用当前账号，message 固定为 `refresh entries`。
 - 所有权以 Vault 的 Layout 为准，entry 的 owner 是缓存；`hold`/`giveup` 成功后回写 occurrence。
 - 节点格式保留 `RLTN` v1，新增 kind 4。旧构建拒绝含 entry 的树，旧树仍可读。
