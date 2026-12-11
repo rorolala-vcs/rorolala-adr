@@ -6,11 +6,17 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S4 已完成并提交（最新 S4 提交 `5ed55908`），工作区干净。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S7 已完成并推送（`origin/wip/entries-in-tree`，最新 `c30e17d8`）；S8 到 S21 未办。工作区已回到 `main`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
 > 位置：`todo/` 被 git 忽略，本计划是本地文档。要提交需要 `git add -f todo/plan-entries-in-tree/README.md`。
+
+## 进度与交接
+
+- 已办：S1 到 S7，提交在 `wip/entries-in-tree`，最新 `c30e17d8`，已推送到 origin。本轮闸门：`fmt-check`、`clippy`、`doc` 通过，`librorolala` 436、`rorolala-tree` 85、`it-cli` 861 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。
+- 未办：S8 到 S21。下一步是 S8：`rola bring` 把条目落进树，Layout 不新增条目。
+- 恢复：`git switch wip/entries-in-tree`。当前工作区在 `main`。
 
 ## Goal
 
@@ -311,21 +317,21 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `app/cli/rola/src/cmd_track.rs`, `src/write/track.rs:2335`, `:1998`, `src/write/entry.rs`, `modules/tree/src/staging.rs:91`
 - **Change**: `names_tree` 收窄成只把树根放进 tree slot；树内路径改走 entry 流程。`Changed` 增加「树内位置」（Tree + 相对路径），`prepare` 加 entry 分支并需要 store/index/runtime，`place_of` helper 放在 `prepare` 旁边，嵌套位置的记录从 pinned 版本里读；`enumerate` 不变。`commit` 写完 version 后走 `entry::write_back`，不走 Layout batch。file target 的 entry 以 entry 的 version 为 base 创建新 version，更新记录和 `projection`，记 `V`。路径是树内普通文件时，创建新 `Uuid`、version 和 entry，记 `U <path> - <uuid>`。路径是 tree target 的 entry 时，用 S5 抽出的 `rebuild_above`（在 `src/write/entry.rs`，复用 `write_file_version`，storage 取新根节点 key）从内向外建子版本，更新父 entry 的 version 和 `projection`，记 `V`；子版本先写 index，失败时父 entry 不变。树内普通目录本轮不创建新 entry。树根仍走 `commit_tree`。
 - **Verify**: `cargo ci test -p librorolala`，集成用例：树内 `track` 普通文件后 `tree ls-tree` 出现 entry，`tree status` 出现 U 记录；tree target 内 `track` 后父 entry 记 V
-- **Status**: in progress 2026-12-11。子块 1（`rebuild_above`）已通过 9 个测试；子块 2（`names_tree` 收窄 + `prepare` 的 entry 分支，含 `place_of`）进行中；子块 3（`commit` 接 `write_back` 与两条 `tests/cli` 用例）未开始。
+- **Status**: done 2026-12-11。子块 1 到 3 完成：子版本写入器是 `entry::write_inside`；`names_tree` 和 `trees_named` 只把树根当树，树内路径走 entry 流程；`prepare` 用 `place_of`，`commit` 之后由 `entry::write_position` 写回 staging。`tests/cli` 覆盖树内普通文件的 U 和 V；tree target 的 V 用例在 `src/write/track.rs` 的单元测试，因为 CLI 还没有创建 tree target entry 的命令（S8 和 S10）。
 
 ### S6. 让 retrack 作用于 entry
 
 - **Files**: `app/cli/rola/src/cmd_retrack.rs`, `src/write/retrack.rs:1846`, `:1790`, `:2483`, `src/write/entry.rs`
 - **Change**: `locate` 返回 Entry 时，`retrack` 的目标 version 或目标 entry 写进记录和 `projection`，写回 staging，记 `V` 或 `U`。普通树内路径仍走 `tree_above`。`--only-index`、`--deny-jump`、`--fork` 的语义按 entry 的 version 生效。entry 的 upstream 条目按 `Uuid` 从本地 Layout 或 Vault 缓存副本里读。
 - **Verify**: `cargo ci test -p librorolala`，集成用例
-- **Status**: pending
+- **Status**: done 2026-12-11。`retrack_path` 在 `tree_above` 之前用 `entry::locate` 识别树内位置。版本目标复用 chain、远端 bring 和 `--deny-jump`；entry 目标从本地 Layout 或 Vault 缓存副本按 `Uuid` 读取；fork 换新 `Uuid`。记录经 `entry::write_position` 写回 staging，默认把目标版本的工作区内容写回（文件内容或整棵子树），`--only-index` 只动记录，脏工作区要求 `--force`。嵌套位置由 `write_inside` 建子版本，message 固定为 `retrack entry`。目标类型与位置类型不同时拒绝。`src/write/retrack.rs` 新增 5 条单元测试，`tests/cli` 的 `tree_entries` 新增 8 项检查。
 
 ### S7. 让 tweak、cut、collapse 作用于 entry
 
 - **Files**: `app/cli/rola/src/cmd_tweak.rs:333`, `cmd_cut.rs:218`, `cmd_collapse.rs:218`, `src/write/tweak.rs:2297`, `:2417`, `src/write/cut.rs:297`, `src/write/collapse.rs:331`
 - **Change**: 把 `tree_above(...).unwrap_or(path)` 换成 `locate`。三条命令的链操作以 entry 的 version 和记录为起点，结果写回记录和 `projection`，再写回 staging。uuid 变化记 `U`，version 变化记 `V`。普通树内路径保持现状。upstream 条目按 `Uuid` 读。
 - **Verify**: `cargo ci test -p librorolala`，三个集成用例
-- **Status**: pending
+- **Status**: done 2026-12-11。新增共享解析 `tweak::place_of`（Layout 优先，树内位置其次，普通树内路径回落到 `tree_above`），`chain_of` 改以 `Located` 为输入，`apply_with` 按位置写回：Layout 写 Layout，entry 经 `entry::write_position` 写 staging。file target 的工作区写回沿用原逻辑，只对 entry 跳过 Layout 缓存；tree target 用 `scan` 判脏后用 `put_back` 写回。`cut` 的新 `Uuid` 对 entry 也写 `U`，`Effect::Entry` 仍只记 Layout（entry 的 undo 等 S19）。嵌套位置的子版本 message 为 `adjust entry`、`cut entry`、`collapse entry`。CLI 和三个 C ABI 请求入口都走同一解析。`tests/cli` 的 `tree_history` 覆盖三条命令。
 
 ### S8. 让 bring 把条目带进树
 
@@ -494,15 +500,18 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 
 ## Revisions
 
-| Date       | Base     | What changed                                                                                                                                                                          |
-| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 2026-12-11 | ea95549  | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                                                            |
-| 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。                                          |
-| 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                                                                    |
-| 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                                                           |
-| 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                                                                    |
-| 2026-12-11 | 1fa47175 | S4：`write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。                                                                              |
-| 2026-12-11 | c3e91642 | S4 已提交（`5ed55908`）。S5 改成整块做：确定 `names_tree` 收窄、`Changed`/`prepare`/`commit` 的 entry 分支，新增 `rebuild_above` 子版本写入器；S5 标为 in progress，记录子块 1 已过。 |
+| Date       | Base     | What changed                                                                                                                                                                                                                         |
+| ---------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-11 | ea95549  | 第一版草稿。从 `todo/draft-entries-in-tree/README.md` 和用户补充的版本语义、hold/giveup、status 要求写出。                                                                                                                           |
+| 2026-12-11 | ea95549  | Q1 到 Q11 全部定下。link 改名 entry；加入 U/V staging、refresh-entries、--skip-tree-entries、fs-ops cp/mv 双向和 --keep-uuid；清空开放问题。                                                                                         |
+| 2026-12-11 | 1fa47175 | 加入 `## align 边界` 和 S18 到 S21；Q21 保持开放。                                                                                                                                                                                   |
+| 2026-12-11 | 1fa47175 | 写入用户确认的 align 规则；Q21 定下：align 只处理 entry，普通文件不在范围。                                                                                                                                                          |
+| 2026-12-11 | 1fa47175 | S3 中发现并用户确认：tree target 的 entry 记录另存 pinned 版本的 description key，否则有描述的树版本永远识别不出。                                                                                                                   |
+| 2026-12-11 | 1fa47175 | S4：`write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。                                                                                                                             |
+| 2026-12-11 | c3e91642 | S4 已提交（`5ed55908`）。S5 改成整块做：确定 `names_tree` 收窄、`Changed`/`prepare`/`commit` 的 entry 分支，新增 `rebuild_above` 子版本写入器；S5 标为 in progress，记录子块 1 已过。                                                |
+| 2026-12-11 | c3e91642 | S5 完成。tree target 的 V 用例放在 `src/write/track.rs` 单元测试：CLI 尚无命令创建 tree target entry，`tests/cli` 只覆盖树内普通文件。                                                                                               |
+| 2026-12-11 | 11e9aa11 | S6 完成。嵌套位置建子版本需要 creator 和 message：用当前账号，message 固定为 `retrack entry`。tree target 的工作区写回复用 `put_back`，嵌套 tree position 的写回仍等 S13。                                                           |
+| 2026-12-11 | f078f759 | S7 完成。三条命令共用 `tweak::place_of` 与按位置的 `apply_with`；entry 的链操作只写 staging，`Effect::Entry` 仍只记 Layout，entry 的 undo 留到 S19。tree target 的写回用 `scan` 判脏后 `put_back`；布局外的树节点按需从 Vault 带入。 |
 
 ## Resolved questions
 
