@@ -14,7 +14,10 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S9，提交在 `wip/entries-in-tree`，最新 `8b0b8ad7`，已推送到 origin 和 `gh`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。
+- 已办：S1 到 S10，提交在 `wip/entries-in-tree`，最新 `7513fbc4`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 442、`it-cli` 920 全绿。
+- 未办：S11 到 S21。下一步是 S11：新增 `tree refresh-entries`。
+- 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
+- 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
 - 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 
@@ -375,7 +378,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `src/write/tree_init.rs:92`, `:176`, `app/cli/rola/src/tree/cmd_tree_init.rs`
 - **Change**: 有 version 的 Layout 条目生成 entry，保留 `Uuid`、记录和投影 key；没有 version 的条目保留为普通文件。子目录本身是有 `.rola-tree` 的树条目时，只有它没有 staged 工作时才去掉标记和 staging，生成 tree target 的 entry；有 staged 工作时拒绝，先让用户提交子树。删除对应的 Layout 条目。staging 写 U 记录。
 - **Verify**: 集成用例：`tree init --force` 后 `tree ls-tree` 出现 entry，`rola layout entries` 不再列出这些条目
-- **Status**: pending
+- **Status**: done 2026-12-13。`TreePlan.collapse` 改成 `Vec<(Uuid, LayoutPath, MutableData)>`，并新增 `TreePlan.staged`：第一个有 staged 工作的子树。`plan` 先收树条目再收其余条目，树条目下的路径归那棵树，不进折叠；没有 version 的树条目留在折叠之外，它持有的路径也同样留着。`init` 把条目写成 `TreeEntry::entry`（`EntryRecord::of` + `projection` 取 `read_storage` 的 key，树条目再加 root node 的 `pinned_description`），用 `Staging::write_staged` 带上 U 记录，写出结构之后才 `entry::unmark_tree` 去掉子树的标记和暂存区，最后删 Layout 条目。折叠逻辑抽到 `fold` 里（`init` 超出 100 行），结果装在 `Folded`。新增拒绝：子树有 staged 工作时 `Precondition`，CLI 侧是 `ErrorTreeInitStaged`（退出码 96，`EC_ERR_TREE_INIT_STAGED`）和 `tree.init.err_staged`／`err_staged_help`、`exit_codes.tree_init_staged`；`tree.init.confirm_collapse` 补上“和树”。`tests/cli` 新增 `tree_init_folds` 场景 26 项检查，套件 920 项全过；`librorolala` 442 全绿，`tree_init` 单测从 7 条到 10 条。
 
 ### S11. 增加 refresh-entries 命令
 
@@ -531,6 +534,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-13 | 32a2fed2 | S8 完成。`Wanted.inside` 记落点所在的树和树内路径；`resolve` 只读树的 staged 结构判定占位，`bring_in` 写工作区和 staging，Layout 不动；新增 `entry::write_back_projecting` 让记录用已经读到的 store key。CLI 用例缺席的原因记在 S8 的 Status 里。 |
 | 2026-12-13 | 32a2fed2 | 复盘：`## Current state` 改名 `## Baseline`，写明它讲的是 S1 之前；新增 `### S5–S8 的落地现状`；S9 补 `**预备**`，记下要注入的两个资源和 `--keep-uuid` 的三条文案。 |
 | 2026-12-13 | 8b0b8ad7 | S9 完成。`entry` 增加 `InsideTree`／`tree_of`／`place_at`／`remove`／`create`／`mark_tree`／`unmark_tree`／`Records`／`Places`／`places`；`cmd_fs_ops::read` 让 mv 和 cp 共用一次解析；`cp --keep-uuid` 与三条新拒绝（`Staged`、`Holds`、`Uuid`）；`tests/cli` 新增 `tree_moves` 33 项检查。文案表补四条。 |
+| 2026-12-13 | 8b0b8ad7 | S10 完成。`TreePlan` 的 collapse 带 `MutableData`，新增 `staged` 指出有 staged 工作的子树；`init` 写 entry 而不是 file、用 `write_staged` 带 U 记录、结构写好后才去掉子树标记；`fold` 拆出折叠逻辑；子树有 staged 工作时拒绝（退出码 96）。 |
 
 ## Resolved questions
 
