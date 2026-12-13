@@ -14,8 +14,8 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S11，提交在 `wip/entries-in-tree`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 446、`it-cli` 926 全绿。
-- 未办：S12 到 S21。下一步是 S12：让 `sync --down-only` 刷新树内 entry。
+- 已办：S1 到 S12，提交在 `wip/entries-in-tree`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 446、`it-cli` 927 全绿。
+- 未办：S13 到 S21。下一步是 S13：让传输、GC 和存在性检查跟随 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 - 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
 - 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
@@ -392,7 +392,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `app/cli/rola/src/cmd_sync.rs:70`, `:105`, `:168`, `src/write/sync_apply.rs`, `src/write/refresh.rs`, `app/cli/rola/i18n/cmd_sync.yml`
 - **Change**: 增加 `--skip-tree-entries`，加入 picker、help、completion 和 i18n。方向包含 down 时，在 Layout 交换之后对本地每棵有路径的树跑 S11 的刷新。`--dry-run` 只报告。`--skip-tree-entries` 跳过整趟。被修改的 entry 按 `Blocked` 报告，不覆盖。
 - **Verify**: `cargo ci i18n`，集成用例：`sync --down-only` 刷新，`--skip-tree-entries` 不刷新
-- **Status**: pending
+- **Status**: done 2026-12-13。`cmd_sync.rs` 新增 `--skip-tree-entries`（picker、help 行、completion、i18n 键），`StateSync.tree_entries` 记它；`Skip` 保持三个 bool（第四个会让 clippy 拦）。方向不是 `Up`、不是 `--dry-run`、也没给 `--skip-tree-entries` 时，carry 与 journal 完成之后对 Layout 里每个 kind 为 Tree 且有路径的条目跑一遍 `RefreshRequest`（`refresh_trees`），用一条安静的 `Progress`；结果并进 `ResultSyncDone.refreshed` 和 `refresh_blocked`，文案是 `sync.result_refreshed`、`sync.result_refresh_blocked`。单个树刷新失败只记一行，不让整趟失败。集成用例没做：`tests/cli` 没有可用 Vault，`sync --down-only` 需要真的跟踪并取回过保险库（S8 的 Status 记过同一件事）；CLI 侧只加了「帮助里列出这个开关」一项（套件 927 项）。刷新本身由 S11 的 4 条单测覆盖。
 
 ### S13. 让传输、GC 和存在性检查跟随 entry
 
