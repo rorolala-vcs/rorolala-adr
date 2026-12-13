@@ -14,8 +14,8 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S10，提交在 `wip/entries-in-tree`，最新 `7513fbc4`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 442、`it-cli` 920 全绿。
-- 未办：S11 到 S21。下一步是 S11：新增 `tree refresh-entries`。
+- 已办：S1 到 S11，提交在 `wip/entries-in-tree`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 446、`it-cli` 926 全绿。
+- 未办：S12 到 S21。下一步是 S12：让 `sync --down-only` 刷新树内 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 - 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
 - 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
@@ -385,7 +385,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: 新增 `app/cli/rola/src/tree/cmd_tree_refresh_entries.rs`，`app/cli/rola/src/tree.rs`，新增 `src/write/refresh.rs`，`app/cli/rola/i18n/cmd_tree.yml`
 - **Change**: 新增 `rola tree refresh-entries`。读目标树的 staged 或 recorded 结构，对每个直接 entry 查本地 Layout 和 Vault 缓存副本里的 head version。不同则更新记录和 `projection`，写回 staging，记 `V`，并把新内容写进工作区。tree target 递归处理子结构和其中 entry，用 visited set 和深度上限防环，从内向外创建新子版本，复用 S5 的 `entry::rebuild_above`。子版本用当前账号作 creator，message 固定为 `refresh entries`；没有账号时拒绝需要创建子版本的那一支。不提交树 version。工作区被修改的 entry 报告 blocked，不覆盖。命令带 help、description、completion、renderer、failure 和退出码。
 - **Verify**: `cargo ci i18n`，集成用例：本地 head 前进后刷新，entry version 更新且树出现 staged V 记录；嵌套 entry 刷新后父 entry 记 V
-- **Status**: pending
+- **Status**: done 2026-12-13。新增 `src/write/refresh.rs`：`RefreshRequest { common, tree }` 走 `Common`，`run` 读 `layout_track` 指名的 Vault 的 fetched copy（`cached_copy`），一次 `Tree::status` 拿到工作区已改的路径，再递归刷新 `base_structure`（staged 优先）。`refresh_structure` 逐条读 copy 的版本：文件不同则 `ensure`（版本不在 index 才 `pull_index`，内容靠 `extract_file`，失败再 `sources.bring`）、写工作区、`entry::write_back`；tree target 先递归进 pinned 结构，里面写过就跳过（外层已被新子版本重钉），没写就按 copy 的版本整棵写下来（`write_worktree`）。深度 ≥ 1 的写入走 `entry::write_position` 并用当前账号作 creator，没有账号则 `NoAccount`，且这个检查放在动工作区之前。visited set 用 projection，深度上限 `MAX_DEPTH`；被改的路径进 `blocked`，copy 里没有的进 `unknown`。`bring.rs` 的 `pull_index` 改成 `pub(super)` 并返回 `WriteError`。CLI 新增 `app/cli/rola/src/tree/cmd_tree_refresh_entries.rs`（help/description/completion/renderer/failure，退出码复用 94/95/99）与 `tree.help` 行、`tree.refresh_entries.*` 文案（2700 → 2711 键）。测试：`refresh.rs` 4 条单测（版本推进并写 V 记录、工作区被改则 blocked、嵌套位置没账号被拒且不动工作区、copy 里没有则 unknown），`librorolala` 446 全绿；`tests/cli` 新增 `tree_refresh_entries` 6 项（没跟踪保险库时 99、路径不在树内 95、命令列在帮助里），套件 926 全过。
 
 ### S12. 让 sync --down-only 刷新树内 entry
 
@@ -535,6 +535,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-13 | 32a2fed2 | 复盘：`## Current state` 改名 `## Baseline`，写明它讲的是 S1 之前；新增 `### S5–S8 的落地现状`；S9 补 `**预备**`，记下要注入的两个资源和 `--keep-uuid` 的三条文案。 |
 | 2026-12-13 | 8b0b8ad7 | S9 完成。`entry` 增加 `InsideTree`／`tree_of`／`place_at`／`remove`／`create`／`mark_tree`／`unmark_tree`／`Records`／`Places`／`places`；`cmd_fs_ops::read` 让 mv 和 cp 共用一次解析；`cp --keep-uuid` 与三条新拒绝（`Staged`、`Holds`、`Uuid`）；`tests/cli` 新增 `tree_moves` 33 项检查。文案表补四条。 |
 | 2026-12-13 | 8b0b8ad7 | S10 完成。`TreePlan` 的 collapse 带 `MutableData`，新增 `staged` 指出有 staged 工作的子树；`init` 写 entry 而不是 file、用 `write_staged` 带 U 记录、结构写好后才去掉子树标记；`fold` 拆出折叠逻辑；子树有 staged 工作时拒绝（退出码 96）。 |
+| 2026-12-13 | 7513fbc4 | S11 完成。新增 `refresh.rs`（`RefreshRequest` 走 `Common`，读 fetched copy 的版本，递归进 pinned 结构、从内向外写子版本）与 `tree refresh-entries` 命令；`pull_index` 改成 `pub(super)` 返回 `WriteError`；4 条单测 + 6 项 CLI 检查。 |
 
 ## Resolved questions
 
