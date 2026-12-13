@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S7 已完成并推送（`origin/wip/entries-in-tree`，最新 `c30e17d8`）；S8 到 S21 未办。工作区已回到 `main`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S8 已完成并推送（`origin/wip/entries-in-tree`，最新 `32a2fed2`）；S9 到 S21 未办。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,9 +14,9 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S7，提交在 `wip/entries-in-tree`，最新 `c30e17d8`，已推送到 origin。本轮闸门：`fmt-check`、`clippy`、`doc` 通过，`librorolala` 436、`rorolala-tree` 85、`it-cli` 861 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。
-- 未办：S8 到 S21。下一步是 S8：`rola bring` 把条目落进树，Layout 不新增条目。
-- 恢复：`git switch wip/entries-in-tree`。当前工作区在 `main`。
+- 已办：S1 到 S8，提交在 `wip/entries-in-tree`，最新 `32a2fed2`，已推送到 origin。本轮闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated`、`integration-test` 通过，`librorolala` 439 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。
+- 未办：S9 到 S21。下一步是 S9：`rola fs-ops mv`／`cp` 双向都要做，按 S9 的表。
+- 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 
 ## Goal
 
@@ -338,7 +338,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `src/write/bring.rs:70`, `:1488`, `:2038`, `:2269`, `app/cli/rola/src/cmd_bring.rs`, `src/write/entry.rs`
 - **Change**: 目的地落在树内时，landing 相对树根解析，检查树的 staged 结构和工作区，生成 `EntryRecord` 并写 staging，记 `U <path> - <uuid>`。记录取远端条目，`projection` 取 `bring_in` 已经读到的 store key。内容写进工作区，Layout 不新增条目。目标 `Uuid` 等于所在树或祖先树的 `Uuid` 时拒绝。`BringMode::RootTree` 不变。
 - **Verify**: 集成用例：`rola bring <entry> <tree-path>` 后 `tree ls-tree` 出现 entry，`rola layout entries` 不变
-- **Status**: pending
+- **Status**: done 2026-12-13（提交 `32a2fed2`）。`Wanted` 新增 `inside: Option<InsideTree>`，`resolve` 用 `Tree::locate` 按落点找最近的树并算出树内相对路径；`place_free` 读树的 staged 结构，落点本身、或路上任一非 `Directory` 的祖先都算 taken，`landing_taken` 照旧读工作区。`names_tree` 沿树根向上读 `.rola-tree` 的 local id 和 Layout 的 recorded id，命中就按 `Refusal::Known` 拒绝。`bring_in` 的树内分支把内容写进工作区（file 用 `extract_file`，tree target 用 `write_worktree`，不写 `.rola-tree` 和 baseline），再用 `entry::write_back_projecting` 把记录写进 staging，`projection` 用 `store_of` 已经读到的 key；Layout 不新增条目。为此 `entry.rs` 新增 `write_back_projecting`，`write_back` 改为它的包装。`src/write/bring.rs` 新增 3 条单元测试（树内落点端到端、staged 结构占位被拒、自指／祖先 uuid 被拒）。CLI 集成用例未加：`tests/cli` 没有可用的 Vault fixture，`bring` 需要一个跟踪过的 Vault，而现有用例都绕开 Vault 造内容；库测试覆盖的是命令走的同一对函数（`resolve` + `bring_in`），两个前端入口（`cmd_bring`、`BringRequest::run`）都走它。
 
 ### S9. 让 fs-ops mv 和 cp 处理树内 entry
 
@@ -512,6 +512,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-11 | c3e91642 | S5 完成。tree target 的 V 用例放在 `src/write/track.rs` 单元测试：CLI 尚无命令创建 tree target entry，`tests/cli` 只覆盖树内普通文件。                                                                                               |
 | 2026-12-11 | 11e9aa11 | S6 完成。嵌套位置建子版本需要 creator 和 message：用当前账号，message 固定为 `retrack entry`。tree target 的工作区写回复用 `put_back`，嵌套 tree position 的写回仍等 S13。                                                           |
 | 2026-12-11 | f078f759 | S7 完成。三条命令共用 `tweak::place_of` 与按位置的 `apply_with`；entry 的链操作只写 staging，`Effect::Entry` 仍只记 Layout，entry 的 undo 留到 S19。tree target 的写回用 `scan` 判脏后 `put_back`；布局外的树节点按需从 Vault 带入。 |
+| 2026-12-13 | 32a2fed2 | S8 完成。`Wanted.inside` 记落点所在的树和树内路径；`resolve` 只读树的 staged 结构判定占位，`bring_in` 写工作区和 staging，Layout 不动；新增 `entry::write_back_projecting` 让记录用已经读到的 store key。CLI 用例缺席的原因记在 S8 的 Status 里。 |
 
 ## Resolved questions
 
