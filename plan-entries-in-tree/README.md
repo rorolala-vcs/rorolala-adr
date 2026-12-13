@@ -14,7 +14,7 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S9，提交在 `wip/entries-in-tree`，最新 `8b0b8ad7`，已推送到 origin。本轮闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 439、`it-cli` 894 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。`cargo ci test` 的其余 crate 与 `cargo ci integration-test` 未跑完整趟：这台机器的 C: 盘写满，构建产物写不进去。
+- 已办：S1 到 S9，提交在 `wip/entries-in-tree`，最新 `8b0b8ad7`，已推送到 origin 和 `gh`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。
 - 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 
