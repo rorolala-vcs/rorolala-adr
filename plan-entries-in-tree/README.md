@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S8 已完成并推送（`origin/wip/entries-in-tree`，最新 `32a2fed2`）；S9 到 S21 未办。工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S9 已完成并推送（`origin/wip/entries-in-tree`，最新 `8b0b8ad7`）；S10 到 S21 未办。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,9 +14,10 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S8，提交在 `wip/entries-in-tree`，最新 `32a2fed2`，已推送到 origin。本轮闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated`、`integration-test` 通过，`librorolala` 439 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。
-- 未办：S9 到 S21。下一步是 S9：`rola fs-ops mv`／`cp` 双向都要做，按 S9 的表。
+- 已办：S1 到 S9，提交在 `wip/entries-in-tree`，最新 `8b0b8ad7`，已推送到 origin。本轮闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 439、`it-cli` 894 全绿，`build/bin` 已由 `cargo dev export-cli` 更新。`cargo ci test` 的其余 crate 与 `cargo ci integration-test` 未跑完整趟：这台机器的 C: 盘写满，构建产物写不进去。
+- 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
+- 遗留：仓库根有两只 0 字节的 `probe.txt`（`probe.txt`、`app/probe.txt`），是查磁盘写不进去时留下的，腾出空间后 `git clean -f` 掉。
 
 ## Goal
 
@@ -355,9 +356,9 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 
 - **Files**: `app/cli/rola/src/cmd_fs_ops/mv.rs:436`, `app/cli/rola/src/cmd_fs_ops/cp.rs:326`, `:388`, `app/cli/rola/src/cmd_fs_ops.rs:438`, `:464`, `src/write/entry.rs`, `src/write/tree_init.rs:176`, `app/cli/rola/i18n/cmd_fs_ops.yml`
 - **Change**: 按下表实现 mv 和 cp。`mv` 始终保持 uuid，不接受 `--keep-uuid`。`cp` 默认给目标新 uuid，`--keep-uuid` 保持源 uuid；`--keep-uuid` 在树外到树外报错。源是 Layout 树条目时，`mv` 在确认没有 staged 工作后去掉 `.rola-tree` 标记和 staging，改为树内 entry；`cp` 保留源树，只复制内容和记录。目标是 layout 且源是 tree target 时，目标目录写 `.rola-tree`、baseline 和 local id，Layout 条目 kind 为 Tree；file target 只写文件。目标树写 staging 和 U 记录。目标 Layout 已有同一 uuid 时，需要新 Layout 条目的操作拒绝。
-- **预备**: 两个 handler 现在不接收资源。要构造 `entry::Scope`（`workspace`、`layout`、`index`、`store`、`runtime`），`handle_fs_ops_mv` 和 `handle_fs_ops_cp` 得先注入 `ResVCSIndex` 与 `ResStorageSet`，并让 `plan_mv`／`plan_cp` 带上它们。源和落点都用 `entry::locate` 读成 `Position`，再按（源位置，目标位置）分派，不要在两处各写一套树内解析。`--keep-uuid` 的三条文案照 `## User-facing text` 逐字加，`fs_ops.err_keep_uuid_outside` 是树外到树外那个拒绝。
+- **预备**: 两个 handler 不收资源，所以不在 handler 上注入 `ResVCSIndex`／`ResStorageSet`，改由库里的 `entry::Records::open(workspace)` 从路径自己定位的 Workspace 打开 Layout、index、store、runtime，`Scope` 由 `Records::scope()` 给出。`entry::places(records, from, to)` 一次读出源位置和落点位置，两端都不在树内时返回 `involves_tree() == false`，整件事交回原有的 Layout 计划。
 - **Verify**: 集成用例：layout 到树、树到 layout、树到树、树内移动、cp 默认新 uuid、cp `--keep-uuid`、树外到树外报错
-- **Status**: pending
+- **Status**: done 2026-12-13。`src/write/entry.rs` 新增 `InsideTree`（从 bring 挪来）、`tree_of`、`place_at`、`remove`（Layout 删条目，树内改 staged 结构并重算 U/V）、`create`（Layout 用 `batch.create_file`，树内走 `write_back`）、`mark_tree`（staging + baseline + local id）、`unmark_tree`、`Records`、`Places`、`places`。`cmd_fs_ops.rs` 新增 `read(held, from, to, verb)` 把 Records 和 Places 一次读好，mv 和 cp 共用；`touched` 和 `inside` 改成收 root。`mv` 在树参与时跳过 Layout 计划，按表把位置从一端搬到另一端，并处理标记：Layout 树条目进树前要 `Tree::pending()` 为假（否则 `FsOpsBlock::Staged`），进树后去掉 `.rola-tree`；树内 tree target 回到 Layout 时 `mark_tree`。另加两条拒绝：目标路径已被 Layout 命名（`Named`）、源目录下有条目而同进树（`Holds`，普通目录的 place per file 尚未实现）。`cp` 加 `--keep-uuid`（picker、completion、help），树参与时跳过 `plan_cp` 与 `rekey_trees`，按表写新 uuid 或保留源 uuid，保留的 uuid 已被 Layout 命名时 `FsOpsBlock::Uuid` 拒绝，树外到树外 `ErrorFsOpsKeepUuid`（退出码 110）。新增文案：`fs_ops.cp_help` 的 `--keep-uuid` 行、`fs_ops.complete.keep_uuid`、`fs_ops.err_keep_uuid_outside`、`fs_ops.err_keep_uuid_help`、`fs_ops.err_blocked_staged`、`fs_ops.err_blocked_holds`、`fs_ops.err_blocked_uuid`。`tests/cli` 新增 `tree_moves` 场景 33 项检查，套件 894 项全过。`rm` 不在本步范围内：树内 place 的删除仍由 `tree remove` 做。
 
 | 操作 | 源     | 目标   | 默认                                            | `--keep-uuid`                          |
 | ---- | ------ | ------ | ----------------------------------------------- | -------------------------------------- |
@@ -499,6 +500,10 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | `fs_ops.cp.help` 行                | `--keep-uuid "Keep the entry UUID"`                                                                                           | `--keep-uuid "保留条目的 UUID"`                                                                     |
 | `fs_ops.complete.keep_uuid`        | `Keep the entry UUID`                                                                                                         | `保留条目的 UUID`                                                                                   |
 | `fs_ops.err_keep_uuid_outside`     | `--keep-uuid needs a tree on one side`                                                                                        | `--keep-uuid 需要有一侧在树内`                                                                      |
+| `fs_ops.err_keep_uuid_help`        | `A copy between two paths of the Layout forks a new UUID, since a copied entry is another entry`                              | `布局中两个路径之间的复制会给副本新的 UUID，复制出来的条目是另一个条目`                              |
+| `fs_ops.err_blocked_staged`        | `%{path} would stop being a tree over work its staging area still holds`                                                      | `%{path} 将不再是树，而它的暂存区仍有未提交的改动`                                                   |
+| `fs_ops.err_blocked_holds`         | `%{path} holds entries, and a move of a directory of them into a tree is not recorded yet`                                    | `%{path} 下有条目，而把这样的目录移进树中暂不记录`                                                   |
+| `fs_ops.err_blocked_uuid`          | `%{path} cannot keep the UUID it copies: this Layout already names it, and one entry has one path`                             | `%{path}` 不能保留被复制的 UUID：本布局已命名它，而一个条目只能有一个路径                            |
 | `tree.refresh_entries.updated`     | `Updated %{path}`                                                                                                             | `已更新 %{path}`                                                                                    |
 | `tree.refresh_entries.blocked`     | `Blocked %{path}: the work is modified`                                                                                       | `跳过 %{path}：工作区已修改`                                                                        |
 | `tree.refresh_entries.unknown`     | `Unknown %{path}: no version to refresh from`                                                                                 | `无法刷新 %{path}：没有可用的版本`                                                                  |
@@ -526,6 +531,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-11 | f078f759 | S7 完成。三条命令共用 `tweak::place_of` 与按位置的 `apply_with`；entry 的链操作只写 staging，`Effect::Entry` 仍只记 Layout，entry 的 undo 留到 S19。tree target 的写回用 `scan` 判脏后 `put_back`；布局外的树节点按需从 Vault 带入。 |
 | 2026-12-13 | 32a2fed2 | S8 完成。`Wanted.inside` 记落点所在的树和树内路径；`resolve` 只读树的 staged 结构判定占位，`bring_in` 写工作区和 staging，Layout 不动；新增 `entry::write_back_projecting` 让记录用已经读到的 store key。CLI 用例缺席的原因记在 S8 的 Status 里。 |
 | 2026-12-13 | 32a2fed2 | 复盘：`## Current state` 改名 `## Baseline`，写明它讲的是 S1 之前；新增 `### S5–S8 的落地现状`；S9 补 `**预备**`，记下要注入的两个资源和 `--keep-uuid` 的三条文案。 |
+| 2026-12-13 | 8b0b8ad7 | S9 完成。`entry` 增加 `InsideTree`／`tree_of`／`place_at`／`remove`／`create`／`mark_tree`／`unmark_tree`／`Records`／`Places`／`places`；`cmd_fs_ops::read` 让 mv 和 cp 共用一次解析；`cp --keep-uuid` 与三条新拒绝（`Staged`、`Holds`、`Uuid`）；`tests/cli` 新增 `tree_moves` 33 项检查。文案表补四条。 |
 
 ## Resolved questions
 
