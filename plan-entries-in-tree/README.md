@@ -22,9 +22,11 @@ work-on: wip/entries-in-tree
 
 让树版本能记录树内条目：一个路径指向某个 `Uuid` 的一个 version，并携带完整的 entry 记录与投影 key。树内条目不进入 Layout 的 entries，但享有完整的版本语义，包括 `track`、`retrack`、`tweak`、`cut`、`collapse`、`status`、`hold`/`giveup` 和 `sync` 刷新。任务完成后，树内条目和 Layout 条目在版本命令、所有权和状态读取上只差记录位置。
 
-## Current state
+## Baseline
 
-### 树版本现在能记录什么
+S1 之前的状态，留在这里是为了说明每一步为什么存在。其中的“现在”读作“动手前”：S1 之后的现状见 `## 进度与交接` 和每一步的 Status。
+
+### 树版本动手前能记录什么
 
 - 节点格式是 `RLTN` v1，入口是 `modules/tree/src/node.rs:18` 的 `MAGIC` 和 `:24` 的 `VERSION`。
 - 节点条目只有三种：`NodeEntryKind::File`、`Directory`、`Symlink`（`modules/tree/src/node.rs:38`）。
@@ -82,6 +84,15 @@ work-on: wip/entries-in-tree
 
 - S1（`EntryRecord`、`EntryKind::Entry`）、S2（节点编解码）、S3（scan/status/merge）、S4（`src/write/entry.rs` 的解析、写回和 U/V 记录）都已完成，`rorolala-tree` 85、`librorolala` 428 全绿，fmt/i18n/clippy/check 全 0。
 - S4 的 `write_back` 只写树直接持有的 entry；嵌套 position 以 `Precondition` 拒绝，等 S5／S11 的子版本写入。
+
+### S5–S8 的落地现状
+
+- S5：`names_tree` 和 `trees_named` 只把树根当树，树内路径改走 entry 流程；`prepare` 用 `place_of` 记 `Changed::Inside`，`commit` 之后由 `entry::write_position` 写回 staging。子版本写入器是 `entry::write_inside`（先写 index，再逐层重建父 entry），`write_position` 在它之上。
+- S6：`retrack_path` 在 `tree_above` 之前用 `entry::locate` 识别树内位置，版本目标和 entry 目标都落到记录与 `projection`；fork 换新 `Uuid`。
+- S7：`tweak`、`cut`、`collapse` 共用 `tweak::place_of`（Layout 优先，树内位置其次，普通树内路径回落到 `tree_above`）和按位置的 `apply_with`；tree target 用 `scan` 判脏后 `put_back`。
+- S8：`Wanted.inside` 让 `resolve` 认出落点在树内；`place_free` 读 staged 结构拒绝已占位置，`names_tree` 拒绝自指与祖先树；`bring_in` 把内容写进工作区、记录写进 staging，Layout 不加条目；`entry::write_back_projecting` 让记录用已经读到的 store key。
+- 到今天为止，树内位置在 `track`、`retrack`、`tweak`、`cut`、`collapse`、`bring` 上都已可读写；还没碰的是 `fs-ops`（S9）、`tree init`（S10）、刷新（S11/S12）、传输与 GC（S13）、所有权（S14）、状态（S15）、ABI（S16）和 align（S18–S21）。
+- 一条踩过的坑：`cargo ci integration-test` 的输出被 `tail` 吞掉时，判据看 `.cache/reports/collect/integration-test.windows.ok|.err` 的时间戳，不要读 `.cache/reports/result.md`（那是旧的汇总）。
 
 ## Data model
 
@@ -344,6 +355,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 
 - **Files**: `app/cli/rola/src/cmd_fs_ops/mv.rs:436`, `app/cli/rola/src/cmd_fs_ops/cp.rs:326`, `:388`, `app/cli/rola/src/cmd_fs_ops.rs:438`, `:464`, `src/write/entry.rs`, `src/write/tree_init.rs:176`, `app/cli/rola/i18n/cmd_fs_ops.yml`
 - **Change**: 按下表实现 mv 和 cp。`mv` 始终保持 uuid，不接受 `--keep-uuid`。`cp` 默认给目标新 uuid，`--keep-uuid` 保持源 uuid；`--keep-uuid` 在树外到树外报错。源是 Layout 树条目时，`mv` 在确认没有 staged 工作后去掉 `.rola-tree` 标记和 staging，改为树内 entry；`cp` 保留源树，只复制内容和记录。目标是 layout 且源是 tree target 时，目标目录写 `.rola-tree`、baseline 和 local id，Layout 条目 kind 为 Tree；file target 只写文件。目标树写 staging 和 U 记录。目标 Layout 已有同一 uuid 时，需要新 Layout 条目的操作拒绝。
+- **预备**: 两个 handler 现在不接收资源。要构造 `entry::Scope`（`workspace`、`layout`、`index`、`store`、`runtime`），`handle_fs_ops_mv` 和 `handle_fs_ops_cp` 得先注入 `ResVCSIndex` 与 `ResStorageSet`，并让 `plan_mv`／`plan_cp` 带上它们。源和落点都用 `entry::locate` 读成 `Position`，再按（源位置，目标位置）分派，不要在两处各写一套树内解析。`--keep-uuid` 的三条文案照 `## User-facing text` 逐字加，`fs_ops.err_keep_uuid_outside` 是树外到树外那个拒绝。
 - **Verify**: 集成用例：layout 到树、树到 layout、树到树、树内移动、cp 默认新 uuid、cp `--keep-uuid`、树外到树外报错
 - **Status**: pending
 
@@ -513,6 +525,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-11 | 11e9aa11 | S6 完成。嵌套位置建子版本需要 creator 和 message：用当前账号，message 固定为 `retrack entry`。tree target 的工作区写回复用 `put_back`，嵌套 tree position 的写回仍等 S13。                                                           |
 | 2026-12-11 | f078f759 | S7 完成。三条命令共用 `tweak::place_of` 与按位置的 `apply_with`；entry 的链操作只写 staging，`Effect::Entry` 仍只记 Layout，entry 的 undo 留到 S19。tree target 的写回用 `scan` 判脏后 `put_back`；布局外的树节点按需从 Vault 带入。 |
 | 2026-12-13 | 32a2fed2 | S8 完成。`Wanted.inside` 记落点所在的树和树内路径；`resolve` 只读树的 staged 结构判定占位，`bring_in` 写工作区和 staging，Layout 不动；新增 `entry::write_back_projecting` 让记录用已经读到的 store key。CLI 用例缺席的原因记在 S8 的 Status 里。 |
+| 2026-12-13 | 32a2fed2 | 复盘：`## Current state` 改名 `## Baseline`，写明它讲的是 S1 之前；新增 `### S5–S8 的落地现状`；S9 补 `**预备**`，记下要注入的两个资源和 `--keep-uuid` 的三条文案。 |
 
 ## Resolved questions
 
