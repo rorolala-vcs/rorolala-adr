@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S15 已完成；S16 到 S21 未办。工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S21 已完成；S16 到 S21 的改动尚未提交。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,10 +14,10 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S15，提交在 `wip/entries-in-tree`。S15 的闸门：`fmt-check`、`i18n`（2716 键）、`clippy`、`doc`、`generated`、`dotnet-check` 通过，`it-cli` 932、`rorolala-tree` 87 全绿（`tests/layout` 仍是本机 Access denied 老问题；集成全套里 `cli/` 一度红 2 项，是断言写错（在 `said()` 的诊断串里找 JSON 字段）先于修复被编译进套件，改为在 `ran.stdout` 里查找后单独重跑 932/932）。CLI 集成用例仍缺 Vault fixture（S8 记过），「同一 Uuid 在 Layout 和两棵树里」的验证用库级单测。GitHub CI 未跑（推送只走 `origin`）。S14 的闸门对照见 S14 的 Status。
-- 未办：S16 到 S21。下一步是 S16：扩展 C ABI 并重新生成绑定。
+- 已办：S1 到 S15 已提交，见 S14、S15 的 Status；S16 到 S21 在工作区，尚未提交。S16 完成 C ABI entry 访问器、`tests/ffi-c` 树用例和依赖修复，ABI 版本保持 `10300`（见 S16 Status）。S17 完成 `tree.md` 与 12 条 S1 到 S4、S8 到 S16 的 changelog。S18 到 S20 完成 `rola align` 对树内 entry 的读取、删除、跨树和跨 Layout 移动、rename/break/restore，`TreeStatus` 的 entry rename，以及 `tree_staged` journal 与 undo；`librorolala` 462、`rorolala-tree` 91 全绿。S21 完成 help 和错误文案、`tests/cli` 的 `tree_align` 场景、`book` 与 3 条新 changelog entry。最终各步闸门见 S16 到 S21 的 Status。
+- 未办：无。下一步是用户审阅并提交工作区改动；全量 `cargo ci check` 的 `test` 一步因本机既有的 `modules/workspace` 失败没有跑，其余触及步骤的退出码见各步 Status。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
-- 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
+- 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 的依赖缺失已在 S16 修好，本机用 clang 手工跑通 `ffi-tree`，集成套件在 Windows 和 musl 上仍跳过它。`tests/layout` 在完整权限下通过。
 
 ## Goal
 
@@ -92,7 +92,7 @@ S1 之前的状态，留在这里是为了说明每一步为什么存在。其�
 - S6：`retrack_path` 在 `tree_above` 之前用 `entry::locate` 识别树内位置，版本目标和 entry 目标都落到记录与 `projection`；fork 换新 `Uuid`。
 - S7：`tweak`、`cut`、`collapse` 共用 `tweak::place_of`（Layout 优先，树内位置其次，普通树内路径回落到 `tree_above`）和按位置的 `apply_with`；tree target 用 `scan` 判脏后 `put_back`。
 - S8：`Wanted.inside` 让 `resolve` 认出落点在树内；`place_free` 读 staged 结构拒绝已占位置，`names_tree` 拒绝自指与祖先树；`bring_in` 把内容写进工作区、记录写进 staging，Layout 不加条目；`entry::write_back_projecting` 让记录用已经读到的 store key。
-- 到今天为止，树内位置在 `track`、`retrack`、`tweak`、`cut`、`collapse`、`bring`、`fs-ops`、`tree init`、刷新（S11/S12）、传输与 GC（S13）和所有权（S14）上都已可读写；还没碰的是状态（S15）、ABI（S16）和 align（S18–S21）。
+- 到今天为止，树内位置在 `track`、`retrack`、`tweak`、`cut`、`collapse`、`bring`、`fs-ops`、`tree init`、刷新（S11/S12）、传输与 GC（S13）、所有权（S14）、状态（S15）、ABI（S16）和 align（S18 到 S21）上都已可读写。
 - 一条踩过的坑：`cargo ci integration-test` 的输出被 `tail` 吞掉时，判据看 `.cache/reports/collect/integration-test.windows.ok|.err` 的时间戳，不要读 `.cache/reports/result.md`（那是旧的汇总）。
 
 ## Data model
@@ -418,42 +418,42 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `src/lib.rs:298`, `:306`, `:314`, `tests/ffi-c/` 的树用例，生成的 C 头文件和 `modules/rola-sharp/RorolalaBinding.cs`
 - **Change**: `TreeEntry::kind` 返回 `entry`。增加 `entry_target_kind`、`uuid`、`version`、`owner`、`description`、`preference` 访问器。只通过 `cargo dev export-lib` 生成头文件和 C# binding，不手改生成文件。补 C 用例的行为检查。
 - **Verify**: `cargo ci integration-test`，`cargo dev export-lib`，`cargo ci generated`
-- **Status**: pending
+- **Status**: done 2026-12-15（未提交）。`src/lib.rs` 增加 `TreeEntry` 的 `entry_target_kind`、`uuid`、`version`、`owner`、`description`、`preference` 访问器，`kind()` 仍答 `entry`，`storage_read.rs` 的文档注明空答案；`tests/ffi-c/src/main.rs` 的 fixture 扩到 5 个路径（普通文件、file target、tree target 及树内普通文件），`test.c` 核对 UUID、64 位十六进制 version、owner、description、preference 与空答案；`tests/ffi-c/Cargo.toml` 补上缺失的 `rorolala-utils-constants`，`tests/Cargo.lock` 随之更新。`cargo dev export-lib` 重新生成 `build/lib/rorolala.h` 与 `modules/rola-sharp/RorolalaBinding.cs`，`cargo ci generated` 通过。本机用 clang 临时接好头文件和 import library 实跑 `ffi-tree`，3 个问题全部通过，临时文件已删除；集成套件在 Windows 和 musl 上仍跳过 `ffi-c`。ABI 版本保持 `10300`：政策要求小版本 bump，但 `98dadd4a` 之后没有 bump 过，计划也未要求，留待用户决定。
 
 ### S17. 更新文档和 changelog
 
 - **Files**: `book/vcs-knowledge/tree.md`、`modules/tree/README.md`（边界变化时）、`dev/CHANGELOG-DETAILS.md`
 - **Change**: 记录 kind 4、entry 记录、U/V staging、投影、刷新、cp/mv 和所有权规则。changelog 用 `cargo changelog` 写。
 - **Verify**: `cargo ci generated`，`cargo changelog`
-- **Status**: pending
+- **Status**: done 2026-12-15（文档与 changelog 已写入工作区）。`book/vcs-knowledge/tree.md` 记录 kind 4、entry 记录、U/V staging、投影与 scan、刷新、`fs-ops` 和所有权；`modules/tree/README.md` 的边界未变。`cargo changelog` 写入 12 条 S1 到 S4、S8 到 S16 的 feature entry 并重生成 `CHANGELOG.md`，`cargo ci generated`、`cargo changelog write-reset/write/render-summary` 通过。核对时记下的漂移（S1 到 S3 已在 `main`、kind 4 的 description 位、S10 的普通文件说法、`status --json` 的 `update` 形状）以现行代码为准。align、rename 和 journal 的文档与 changelog 留给 S21。
 
 ### S18. 让 align 按树内结构读路径
 
 - **Files**: `src/write/align.rs:616`, `:1147`, `:1382`, `:1907`, `:2105`, `:2221`, `src/write/entry.rs`
 - **Change**: `settle_outcome` 对树内路径不再只靠 `find_tracked_tree` 和外层 `TreeDiff`。它读树的 staged 或 recorded 结构和树的 `TreeStatus`，只处理 entry；树内普通文件返回 `NotAnEntry`。外层 `TreeDiff` 只用于树外 Layout 路径。`select`、`delete`、`rename`、`assert_move` 和 `restore_move` 按这个 reading 判定。
 - **Verify**: `cargo ci test -p librorolala` 的新单元测试覆盖树内 entry、树内普通文件被拒绝、树外路径和嵌套 tree target
-- **Status**: pending
+- **Status**: done 2026-12-15。`target_of` 先把 Layout 路径和树根留在外层，严格位于树内的路径读树的 staged 结构，没有 staged 时读 recorded 结构，再由 `TreeStatus` 与 `entry::record_at` 命中 entry，或由 `rename_in` 命中 reading 发现的移动；树目录或标记缺失时回落到 `Target::Layout { tree: Some(..) }`，让整棵树仍由外层处理，`main/a.psd --restore` 照旧恢复整棵树（单测 `a_path_inside_a_lost_tree_restores_the_whole_tree`）。普通树内文件以 `NotAnEntry` 拒绝，CLI 映射为 `ErrorAlignNotEntry` 并复用退出码 `221`，不再落入 `restore_tree_file` 的普通文件分支。`--delete`、`--rename`、`--break`、`--move`、`--restore-move` 和恢复模式按 `EntryTarget` 分发，`entry::place`/`place_free` 负责移动落地。单测覆盖树内 entry 的读取、删除、内容恢复、嵌套 pinned tree 里的位置、tree target 自身与整树恢复，以及树内和根树普通文件被拒；原有整树和目录恢复测试保留。
 
 ### S19. 让 align 处理树内删除和跨树移动
 
 - **Files**: `src/write/align.rs:1907`, `:2221`, `:2319`, `src/write/entry.rs`, `modules/tree/src/staging.rs`, `src/write/tree_remove.rs`, `app/cli/rola/src/cmd_align.rs:324`
 - **Change**: `--delete` 对树内 entry 移除 entry 并重算 U/V。`--move` 按 `## align 边界` 的表处理树内到树外、树外到树内、树内和树到树：entry 保留 uuid 和 version；树内 entry 移到树外时外部新增同 uuid 的 Layout 条目，外部已有该 uuid 时拒绝；目标 tree target 写 `.rola-tree`、baseline 和 local id。树内普通文件不进入这些分支。align 的 journal 写 `TreeStaged`，带 structure、conflicts 和 U/V 的前后状态。
 - **Verify**: 集成用例覆盖用户审计的三个例子：外部删除树内 entry、树内 entry 移到树外、移动断言成功；再加树外移入、树到树、外部 uuid 冲突和普通文件被拒绝
-- **Status**: pending
+- **Status**: done 2026-12-15。`--delete` 从 staging 移除 entry 并重算 U/V，不提交树 version；`--move` 覆盖树内、树到树、树到 Layout 和 Layout 到树，entry 保留 `Uuid` 与 version；tree target 离开树时写 `.rola-tree`、baseline 和 local id，Layout 树进入树时去掉标记和暂存区。目标所在的树从落点父目录解析，所以带着 `.rola-tree` 移进树的 Layout 树仍被认成树内位置；目标已有同 `Uuid` 的 Layout 条目时以 `Move { kind: Tracked }` 拒绝并指名该路径。`write_staged` 在 staged 等于 recorded 时清掉结构、U/V 和暂存区；journal 新增 `TreeStaged`，`cmd_align` 在成功路径为每棵受影响的 Layout 树记录前后 staging 状态，undo 的 standing 检查与反向恢复都处理它，`history_read` 映射为 `tree_staged`，C# 记录补上该 kind。单测覆盖删除、跨树和跨形态移动、UUID 冲突、journal 的往返与恢复；`tests/cli` 的 `tree_align` 覆盖用户审计的三个例子、树外移入、树到树、UUID 冲突和普通文件拒绝。
 
 ### S20. 让 align 的 rename、break 和 restore 处理树内路径
 
 - **Files**: `src/write/align.rs:1623`, `:1696`, `:2105`, `:2172`, `:2319`, `modules/tree/src/status.rs`, `src/write/tree.rs`
 - **Change**: `--rename` 和 `--break` 对树内 entry 移动用树的 `TreeStatus` 的 rename 判定，确认或撤销树 staging 里的移动。`--restore-delete` 和 `--restore-move` 对树内 entry 只恢复这个 entry，不再把 `RestoreDelete` 路由到整棵树。`write_tree_entry` 和 `restore_tree` 增加 entry 分支：file target 写 `projection` 的内容，tree target 写子结构。树内普通文件不进入这些分支。
 - **Verify**: `cargo ci test -p librorolala`；树内 entry 的 rename、break、restore-delete、restore-move 的集成用例；普通文件被拒绝
-- **Status**: pending
+- **Status**: done 2026-12-15。`TreeStatus` 的 rename 检测扩展到 position 移动：同一记录配到新增路径，file target 用 projection 配对，tree target 用子树根 key 配对，配对后的路径不再算 untracked；原有按内容配普通文件的规则保留。新增 4 条单测（工作区移动、staging 移动、tree target 移动、文件移动保留）。align 的 `--rename`/`--break` 用 `rename_in` 的配对结果写或撤 staging 移动；`--restore-delete` 和 `--restore-move` 只恢复被命名的 entry，`--restore` 自动选择；`write_tree_entry` 与 `restore_tree` 增加 entry 分支，file target 写 projection 内容，tree target 写 pinned 子树，嵌套 entry 由 `record_at` 定位后经 `write_entry_work` 写回。单测覆盖 rename、break、restore-move、restore-delete、tree target 的 modify 和整树恢复、嵌套 pinned tree 的读取与恢复；`tree_align` 覆盖 rename、break 和 undo。原有 `tests/tree` 的 `file_restore` 改为断言普通文件被拒并保留工作区内容。
 
 ### S21. align 的文案、测试和导出
 
 - **Files**: `app/cli/rola/src/cmd_align.rs`, `app/cli/rola/i18n/cmd_align.yml`, `tests/cli`, `dev/CHANGELOG-DETAILS.md`
 - **Change**: 更新 `rola align` 的 help 和错误文案，说明 align 只处理树内 entry，普通文件请用 `tree add`、`track` 或 `fs-ops`；补用户审计场景、普通文件拒绝、journal/undo 和跨树移动的测试；changelog 记这一轮。
 - **Verify**: `cargo ci i18n`，`cargo ci integration-test`，`cargo changelog`
-- **Status**: pending
+- **Status**: done 2026-12-15。`cmd_align.yml` 加 `err_not_entry` 与 `err_not_entry_help`（按计划逐字），help 标题、说明、flag 文案和既有错误文案改为覆盖树内 entry 和 Layout entry，普通文件指向 `tree add`、`track`、`fs-ops`；`cmd_align.rs` 文档同步，`rola align -h` 在 `tests/cli` 里核对。`tests/cli` 新增 `tree_align` 场景 59 项检查，覆盖 help、普通文件拒绝（退出码 221）、`--restore-delete`、`--delete`、`--rename`、`--break`、`--move`、undo、Layout 到树、树到树和 UUID 冲突；`tests/tree` 的 `file_restore` 改为断言普通文件被拒并保留工作区，套件 315 项全过。`book/vcs-knowledge/tree.md` 增加 `## Aligning positions`，`dev/CHANGELOG-DETAILS.md` 加 3 条 feature entry（align、tree status rename、journal `tree_staged`），并修订 Feature 7 的根树句子和 Feature 34 的 staging 句子；`CHANGELOG.md` 由 `cargo changelog` 重生成。`cargo ci fmt-check`、`i18n`（2718 键）、`clippy`、`doc`、`generated`、`dotnet-lint`、`dotnet-check`、`integration-test` 均退出 0；`integration-test` 里 `it-cli` 991、`it-tree` 315，.NET 集成 825 项（7、691、69、58），Windows 上 `ffi-c` 与 `ffi-cxx` 按套件自身跳过；`librorolala` 463、`rorolala-tree` 91 全绿；`cargo dev export-lib` 与 `cargo dev export-cli` 已铺到 `build/`。
 
 ## Verification
 
@@ -538,6 +538,10 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-14 | cc3279fa | S13 完成。`node_keys` 跟随 tree target 投影；`chain_store_keys` 互递归收 entry 的 version 链与 tree 投影；`Sources::bring_structure` 递归取内容；`write_worktree` 写 tree 投影；`remove_stale` 删投影命名的旧内容保留未跟踪工作；GC 把 pin 的 version 入 index 队列；existence 递归跟随投影。新 store 完整取回用库级单测验证（CLI 无 Vault fixture）。 |
 | 2026-12-14 | da986efd | S14 完成。`Wanted` 按 `Uuid` 携带全部 occurrence（含嵌套）；expand 对树内命中返回 entry 的 `Uuid`、普通路径折叠成树，目录扫入树内 position；非 force 的 giveup 查每个 occurrence 的 version 与工作区干净（entry 用内容比 projection），hold 只查被命名的；force 越过 version/Changed 不越过 holder；`apply` 把新 owner 写进每个 occurrence 的 staging；`tree_changed` 对仅 owner 的 staged 变化放行。 |
 | 2026-12-14 | fb3b8604 | S15 完成。`Change` 带 `record`（serde flatten，与 `TreeEntry` 同形）与 `update`（`EntryUpdate`，U/V 带前后值）；工作区 status 逐条流式输出树内 entry（Q8 A）；`status <entry 路径>` 经 `entry::locate` 答 owner 与版本链；`ls-tree` 的 `160000 entry <uuid>@<version>`；`TreeDiff.entries`；Desktop entry 叶子 + `· entry` 标记。 |
+| 2026-12-15 | fb3b8604 | S16 完成。C ABI 补 entry 访问器与 C 用例，修好 `tests/ffi-c` 依赖并在本机实跑；ABI 版本保持 10300。未提交。 |
+| 2026-12-15 | fb3b8604 | S17 完成。`tree.md` 与 12 条 S1 到 S4、S8 到 S16 的 changelog 写入工作区；align 的 changelog 留到 S21。 |
+| 2026-12-15 | fb3b8604 | S18 到 S20 完成。align 按树内 entry 读路径，处理删除、跨树和跨 Layout 移动、rename/break/restore；树状态识别 position rename；journal 记 `tree_staged` 并可由 undo 还原。 |
+| 2026-12-15 | fb3b8604 | S21 完成。align 文案与帮助、`tests/cli` 的 `tree_align`、`tests/tree` 的普通文件预期、`tree.md`、3 条新 changelog entry；全量集成套件与触及的闸门通过。 |
 
 ## Resolved questions
 
