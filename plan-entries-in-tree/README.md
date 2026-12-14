@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S14 已完成；S15 到 S21 未办。工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S15 已完成；S16 到 S21 未办。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,8 +14,8 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S14，提交在 `wip/entries-in-tree`。S14 的闸门：`fmt-check`、`i18n`（2714 键）、`clippy`、`doc`、`generated` 通过，`librorolala` 452、`rorolala-tree` 86、`rorolala-status` 42、`it-cli` 927 全绿（`tests/layout` 并发套件在本机报 Access is denied，与 S13 相同的本机问题，只依赖 `rorolala-layout`）。CLI 集成用例仍缺 Vault fixture（S8 记过），「同一 Uuid 在 Layout 和两棵树里」的验证用库级单测。GitHub CI 未跑（本轮推送只走 `origin`）。S13 的闸门对照见 S13 的 Status。
-- 未办：S15 到 S21。下一步是 S15：让 status 呈现 entry。
+- 已办：S1 到 S15，提交在 `wip/entries-in-tree`。S15 的闸门：`fmt-check`、`i18n`（2716 键）、`clippy`、`doc`、`generated`、`dotnet-check` 通过，`it-cli` 932、`rorolala-tree` 87 全绿（`tests/layout` 仍是本机 Access denied 老问题；集成全套里 `cli/` 一度红 2 项，是断言写错（在 `said()` 的诊断串里找 JSON 字段）先于修复被编译进套件，改为在 `ran.stdout` 里查找后单独重跑 932/932）。CLI 集成用例仍缺 Vault fixture（S8 记过），「同一 Uuid 在 Layout 和两棵树里」的验证用库级单测。GitHub CI 未跑（推送只走 `origin`）。S14 的闸门对照见 S14 的 Status。
+- 未办：S16 到 S21。下一步是 S16：扩展 C ABI 并重新生成绑定。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 - 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
 
@@ -411,7 +411,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `modules/tree/src/status.rs:123`, `modules/workspace-analyze/src/tree_diff.rs`, `app/cli/rola/src/cmd_status.rs:1033`, `:1149`, `:1255`, `app/cli/rola/src/tree/cmd_tree_status.rs`, `cmd_tree_ls_tree.rs:64`, `:261`, `cmd_tree_diff_stat.rs`, `modules/rola-sharp/TreeScope.cs`, `app/desktop/Plugins/RorolalaVCSPlugin/TreePanel.cs:1314`, `app/cli/rola/i18n/cmd_status.yml`, `cmd_tree.yml`
 - **Change**: 工作区 `status` 逐条列出树内 entry 的 staged 和 unstaged 变化，kind 为 `entry`，带 `Uuid`、`version`、`target_kind` 和 U/V。`status <entry 路径>` 解析到 entry 并显示该条目的 owner 和版本链。`tree ls-tree` 用 `160000 entry <uuid>@<version>`。`TreeDiff` 增加 entry 变化。Desktop 把 entry 当叶子显示并加 entry 标记。JSON 形状按 Q8 A 定。
 - **Verify**: `cargo ci i18n`，集成用例，`cargo ci dotnet-check`
-- **Status**: pending
+- **Status**: done 2026-12-14（提交 `fb3b8604`）。`Change` 增加 `record`（`#[serde(flatten)]`，与 `TreeEntry` 同形：`uuid`/`version`/`target_kind` 等）和 `update`（`EntryUpdate`，U/V 带前后值，版本写成 `blake3:<hex>`）；`compare` 的 entry 分支、`gained`/`removed`/rename 填充两者，规则与 `updates_between` 一致（消失的位置不写 update，新位置记 U 且旧为 `-`）。工作区 `status` 的 `tree_reading` 把每棵树 TreeStatus 的 entry 变化逐条收成 `StatusEntryRecord`（`kind: "entry"`、path、staged、change、`uuid`、`version`、`target_kind`、`update`），`emit_status` 以 `kind: "entry"` 流式输出（Q8 A），人类渲染加 entries 块（`status.header_entries`）。`status <entry 路径>`：`position_of` 用 `entry::locate` 解析位置，`found` 画 owner（本地 Layout 同 `Uuid` 优先，否则 entry 记录；`status.entry_owner`）与版本链（复用 lookback，`ResultVcsIndexLookback.owner`）；`status_tree_file` 只拒普通树内文件。`tree ls-tree` 的格式 S5 已做，本步补文档（`:64`）。`tree status` 与 `diff-stat` 的行带 entry 信息（uuid@version、U/V）。`TreeDiff` 增加 `entries: Vec<EntryChange>`（含 `EntryMove`）：walk 不读树内，由带树 crate 的读方填充，与 `trees_modified` 同模式；本步的工作区列表走 `tree_reading` 的同一批 TreeStatus（一次读）。Desktop：`Leaf` 带 `Kind`，entry 行加 `· entry` 标记（叶子行本来就是叶子）。`modules/rola-sharp/TreeScope.cs` 无需改动（`TreeChange` 已带 `Kind`；entry 的 uuid/version 等 ABI 访问器归 S16）。i18n +2 键（2716）。单测 1 条（Change 的 entry 形状，含 U/V）；`tree_entries` 集成加 3 项检查（tree status JSON 的 entry 记录、工作区 status 的 entry 行、`status <entry 路径>` 不再拒绝）。`cargo ci dotnet-check` 通过。通过 `Uuid` 命名一个只在树内出现的 entry 仍走 Layout 候选（本轮只做了路径命中）。
 
 ### S16. 扩展 C ABI 并重新生成绑定
 
@@ -537,6 +537,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-13 | b601da9e | S12 完成。`sync --skip-tree-entries`；方向含 down 且非 dry-run 时 carry 与 journal 完成后对 Layout 里每棵树跑 `RefreshRequest`，结果并进 `refreshed`/`refresh_blocked`。CLI 侧只加帮助检查（无 Vault fixture）。 |
 | 2026-12-14 | cc3279fa | S13 完成。`node_keys` 跟随 tree target 投影；`chain_store_keys` 互递归收 entry 的 version 链与 tree 投影；`Sources::bring_structure` 递归取内容；`write_worktree` 写 tree 投影；`remove_stale` 删投影命名的旧内容保留未跟踪工作；GC 把 pin 的 version 入 index 队列；existence 递归跟随投影。新 store 完整取回用库级单测验证（CLI 无 Vault fixture）。 |
 | 2026-12-14 | da986efd | S14 完成。`Wanted` 按 `Uuid` 携带全部 occurrence（含嵌套）；expand 对树内命中返回 entry 的 `Uuid`、普通路径折叠成树，目录扫入树内 position；非 force 的 giveup 查每个 occurrence 的 version 与工作区干净（entry 用内容比 projection），hold 只查被命名的；force 越过 version/Changed 不越过 holder；`apply` 把新 owner 写进每个 occurrence 的 staging；`tree_changed` 对仅 owner 的 staged 变化放行。 |
+| 2026-12-14 | fb3b8604 | S15 完成。`Change` 带 `record`（serde flatten，与 `TreeEntry` 同形）与 `update`（`EntryUpdate`，U/V 带前后值）；工作区 status 逐条流式输出树内 entry（Q8 A）；`status <entry 路径>` 经 `entry::locate` 答 owner 与版本链；`ls-tree` 的 `160000 entry <uuid>@<version>`；`TreeDiff.entries`；Desktop entry 叶子 + `· entry` 标记。 |
 
 ## Resolved questions
 
