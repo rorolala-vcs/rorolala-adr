@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S13 已完成并推送（`gh/wip/entries-in-tree`，最新 `cc3279fa`）；S14 到 S21 未办。工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S14 已完成；S15 到 S21 未办。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,8 +14,8 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S13，提交在 `wip/entries-in-tree`。S13 的闸门：GitHub CI run `49188601024` 成功，两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过；`Coverage` 红是既有问题（`tests/ffi-c` 缺 `rorolala_utils_constants`，`main` 上同样红，工作流标 `continue-on-error`）。本地：`fmt-check`、`i18n`（2714 键）、`clippy`、`doc`、`generated` 通过，`librorolala` 449、`rorolala-tree` 86、`rorolala-status` 42、`it-cli` 927 全绿。
-- 未办：S14 到 S21。下一步是 S14：`hold`/`giveup` 看到同一 `Uuid` 的所有出现。
+- 已办：S1 到 S14，提交在 `wip/entries-in-tree`。S14 的闸门：`fmt-check`、`i18n`（2714 键）、`clippy`、`doc`、`generated` 通过，`librorolala` 452、`rorolala-tree` 86、`rorolala-status` 42、`it-cli` 927 全绿（`tests/layout` 并发套件在本机报 Access is denied，与 S13 相同的本机问题，只依赖 `rorolala-layout`）。CLI 集成用例仍缺 Vault fixture（S8 记过），「同一 Uuid 在 Layout 和两棵树里」的验证用库级单测。GitHub CI 未跑（本轮推送只走 `origin`）。S13 的闸门对照见 S13 的 Status。
+- 未办：S15 到 S21。下一步是 S15：让 status 呈现 entry。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 - 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
 
@@ -92,7 +92,7 @@ S1 之前的状态，留在这里是为了说明每一步为什么存在。其�
 - S6：`retrack_path` 在 `tree_above` 之前用 `entry::locate` 识别树内位置，版本目标和 entry 目标都落到记录与 `projection`；fork 换新 `Uuid`。
 - S7：`tweak`、`cut`、`collapse` 共用 `tweak::place_of`（Layout 优先，树内位置其次，普通树内路径回落到 `tree_above`）和按位置的 `apply_with`；tree target 用 `scan` 判脏后 `put_back`。
 - S8：`Wanted.inside` 让 `resolve` 认出落点在树内；`place_free` 读 staged 结构拒绝已占位置，`names_tree` 拒绝自指与祖先树；`bring_in` 把内容写进工作区、记录写进 staging，Layout 不加条目；`entry::write_back_projecting` 让记录用已经读到的 store key。
-- 到今天为止，树内位置在 `track`、`retrack`、`tweak`、`cut`、`collapse`、`bring` 上都已可读写；还没碰的是 `fs-ops`（S9）、`tree init`（S10）、刷新（S11/S12）、传输与 GC（S13）、所有权（S14）、状态（S15）、ABI（S16）和 align（S18–S21）。
+- 到今天为止，树内位置在 `track`、`retrack`、`tweak`、`cut`、`collapse`、`bring`、`fs-ops`、`tree init`、刷新（S11/S12）、传输与 GC（S13）和所有权（S14）上都已可读写；还没碰的是状态（S15）、ABI（S16）和 align（S18–S21）。
 - 一条踩过的坑：`cargo ci integration-test` 的输出被 `tail` 吞掉时，判据看 `.cache/reports/collect/integration-test.windows.ok|.err` 的时间戳，不要读 `.cache/reports/result.md`（那是旧的汇总）。
 
 ## Data model
@@ -404,7 +404,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `src/write/ownership.rs:295`, `:324`, `:380`, `:1143`, `:1172`, `app/cli/rola/src/cmd_ownership.rs`, `modules/workspace-analyze/src/tree_diff.rs`
 - **Change**: `Wanted` 携带 `Uuid` 和全部 occurrence（Layout 路径、树内 entry，含嵌套 tree target）。occurrence 从树的 staged 结构读，没有 staged 结构时读 recorded。`expand` 命中 entry 时返回 entry 的 `Uuid`，树内普通文件仍折叠成树；目录命中的树内普通文件折叠成树，目录下每个 entry 另加自己的 `Uuid`。非 force 的 `giveup` 对每个 occurrence 检查 version 和工作区干净，任何一个有修改就报 `Changed`；`--force` 可越过 version 和 `Changed`，永不越过 holder。`hold` 只检查被命名 occurrence 的 version。`apply` 成功后把新 owner 写进每个 occurrence 的 staging。拒绝和报告带上 occurrence 路径。
 - **Verify**: `cargo ci test -p librorolala`，集成用例：同一 UUID 在 Layout 和两棵树里，非 force 的 giveup 发现其中一处修改时拒绝；`--force` 越过修改但 holder 仍检查
-- **Status**: pending
+- **Status**: done 2026-12-14（提交 `da986efd`）。`Wanted` 变成 `path`（被命名处）+ `id` + `occurrences` + `named`；`Occurrence` 携带显示路径、`entry::Position`、version 和（树内时）`EntryRecord`。`expand` 对树内命中不再一律折叠成树：树根命中仍是树本身（直接命名），树内路径原样保留给 plan 解析；折叠改由 `target_of` 做，端到端行为不变。`plan` 按 `Uuid` 分组（`push_named` 保序去重）：`target_of` 先 `entry::locate`（命中 entry 返回 entry 的 `Uuid`），未命中且在树内的普通路径折叠成树；目录名下 `beneath` 把树内 position（`entry::occurrences` 含嵌套）按前缀扫进来，每个 entry 另加自己的 `Uuid`。`occurrences_of` 收集同一 `Uuid` 在本地 Layout 与每棵 Layout 树的全部 occurrence（staged 优先、递归嵌套）。`settled` 对 hold 只查被命名 occurrence 的 version；对非 force 的 giveup 查全部 occurrence 的 version（不符报 `Version`）与工作区干净（不符报 `Changed`）；`--force` 越过两者，永不越过 holder。干净判定：Layout 走 `diff.modified` 与 `tree_changed`，entry 用 `content_matches`（file target 比 fingerprint 与 projection，tree target 按 `bring_entry_tree` 的 scan 比投影结构）。`tree_changed` 的 staged 判定放宽为 `beyond_owners`（仅 owner 字段的 staged 变化不算工作，owner 是 Vault 答案的缓存），否则 hold 回写 staging 后 giveup 会被自己挡住。`apply` 成功后 `write_owners` 对每个 entry occurrence 经 `entry::write_position` 把新 owner 写进树的 staging（message `hold entry`/`giveup entry`，嵌套建子版本），Layout occurrence 仍写 fetched copy。`Item` 与 CLI `OwnershipItem` 加 `occurrences`，拒绝和报告带 occurrence 路径。`modules/workspace-analyze/src/tree_diff.rs` 无需改动（entry 的工作区干净用树自身内容比对，TreeDiff 的 entry 变化归 S15）。单测 3 条：同一 `Uuid` 在 Layout 和两棵树里时非 force 的 giveup 指名拒绝修改处、`--force` 越过修改但 holder 仍检查、hold 只查被命名 occurrence 的 version、目录名扫入树内 position；`librorolala` 452、`rorolala-tree` 86、`rorolala-status` 42 全绿，`it-cli` 927 全过。CLI 集成用例仍缺 Vault fixture（S8 记过），验证用库级单测。
 
 ### S15. 让 status 呈现 entry
 
@@ -536,6 +536,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-13 | 7513fbc4 | S11 完成。新增 `refresh.rs`（`RefreshRequest` 走 `Common`，读 fetched copy 的版本，递归进 pinned 结构、从内向外写子版本）与 `tree refresh-entries` 命令；`pull_index` 改成 `pub(super)` 返回 `WriteError`；4 条单测 + 6 项 CLI 检查。 |
 | 2026-12-13 | b601da9e | S12 完成。`sync --skip-tree-entries`；方向含 down 且非 dry-run 时 carry 与 journal 完成后对 Layout 里每棵树跑 `RefreshRequest`，结果并进 `refreshed`/`refresh_blocked`。CLI 侧只加帮助检查（无 Vault fixture）。 |
 | 2026-12-14 | cc3279fa | S13 完成。`node_keys` 跟随 tree target 投影；`chain_store_keys` 互递归收 entry 的 version 链与 tree 投影；`Sources::bring_structure` 递归取内容；`write_worktree` 写 tree 投影；`remove_stale` 删投影命名的旧内容保留未跟踪工作；GC 把 pin 的 version 入 index 队列；existence 递归跟随投影。新 store 完整取回用库级单测验证（CLI 无 Vault fixture）。 |
+| 2026-12-14 | da986efd | S14 完成。`Wanted` 按 `Uuid` 携带全部 occurrence（含嵌套）；expand 对树内命中返回 entry 的 `Uuid`、普通路径折叠成树，目录扫入树内 position；非 force 的 giveup 查每个 occurrence 的 version 与工作区干净（entry 用内容比 projection），hold 只查被命名的；force 越过 version/Changed 不越过 holder；`apply` 把新 owner 写进每个 occurrence 的 staging；`tree_changed` 对仅 owner 的 staged 变化放行。 |
 
 ## Resolved questions
 
