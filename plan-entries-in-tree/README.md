@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S21 已完成，已提交为 `9b3304c4`、E2E 自测修复提交为 `1a8c45d7`，都推到 `origin`；工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S21 已完成，已提交为 `9b3304c4`、E2E 自测修复为 `1a8c45d7`、视觉调整为 `374d1f6d`，都推到 `origin`；工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -473,6 +473,15 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 
 详细复现见 `.cache/e2e/REPORT.md`。
 
+## 视觉调整（2026-12-15，提交 `374d1f6d`）
+
+- 用户反馈 `rola status` 和 `rola tree status` 的绘制过长、过丑，要求按 `todo/archived/plan-cli-visual/README.md` 的视觉指南统一观感，并用 `rola renderer-probe` 检查。`status`、`tree status`、`tree diff-stat` 仍保持阅读块和原有标记，不改成表格。
+- 工作区 `rola status` 的默认绘制不再列树内的位置行，也不再输出 `header_entries` 块；每棵树仍以内容行计数，原有提示不变。`--json`、`--json-pretty`、`--format` 的结构化 reading 不变，仍带 `kind: "entry"`、`uuid`、`version`、`target_kind`、`old_path` 和 `update`。树内 `rola status` 与 `rola tree status` 继续显示详情。
+- `tree status` 和树内 `status` 的位置行改为短身份：`entry <uuid8>@<version7> <target>`，UUID 用 Identity 角色，版本用 Revision 角色且不写 `blake3:` 前缀，target 用本地化的 `file`/`tree` 并着 Muted。版本更新写 `<uuid>@<old> -> <new>`，UUID 更新写 `<old> -> <new>@<version>`，新位置只写新的 `<uuid>@<version>`；完整值留在结构化输出。`tree diff-stat` 用同样的短身份。
+- `renderer-probe status-tree 1/2` 的虚拟数据现在包含 file/tree target 的位置、版本更新、UUID 更新、新位置和位置 rename；`status-workspace 1` 仍携带 positions 数据而绘制不再显示它们。用 `--lang en`、`--lang zh-CN` 和 `--theme-choice text/simple/pretty` 检查了中英文与颜色。
+- 测试：`cmd_status` 单测通过 renderer-probe 的树读取核对短头、箭头和完整值不出现；`tests/cli` 的 `tree_entries` 核对 `tree status` 短头、无 `blake3:`、工作区 `status` 不含位置详情、`tree diff-stat` 短头。`tests/cli` 1055 项（比 1a8c45d7 增 11 项），`tests/tree` 315 项，`cargo test -p rola` 117 项全过。
+- 同步更新 `book/vcs-knowledge/tree.md`、`book/app/cli/output.md`（表格或阅读块都按短标识）与 `dev/CHANGELOG-DETAILS.md` 的 #17（标题与正文；同一个 Unreleased 版本的视觉调整，不新增 entry）以及 `CHANGELOG.md`。
+- 最终闸门（工作区）：`fmt-check`、`i18n`（2721 键）、`clippy`、`doc`、`generated`、`integration-test`（`it-cli` 1055、`it-tree` 315、.NET 825）退出 0；`cargo test -p rola` 117 项通过（1 项既有 ignored）；`cargo dev export` 全量导出通过。
 ## Verification
 
 这次改动触及 `modules/tree`、`modules/workspace-analyze`、`modules/status`、`librorolala`、`app/cli/rola` 的 `align`、`tree` 和 `sync`、i18n、C ABI、C# binding 以及 journal/undo。实现完成后按顺序跑：
@@ -528,10 +537,12 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | `align.err_not_entry`              | %{path} is a plain file inside a tree: `rola align` settles tree entries. Use `tree add`, `track` or `fs-ops` for plain files | %{path} 是树内普通文件：`rola align` 只处理树内 entry。普通文件请用 `tree add`、`track` 或 `fs-ops` |
 | `align.err_not_entry_help`         | `A tree entry has its own uuid and version; a plain file does not`                                                            | `树内 entry 有自己的 uuid 和 version；普通文件没有`                                                 |
 | `status.entry`                     | `entry`                                                                                                                       | `条目`                                                                                              |
-| `status.entry_uuid_updated`        | `UUID updated`                                                                                                                | `UUID 已更新`                                                                                       |
-| `status.entry_version_updated`     | `Version updated`                                                                                                             | `版本已更新`                                                                                        |
+| `status.entry_target_file`         | `file`                                                                                                                        | `文件`                                                                                              |
+| `status.entry_target_tree`         | `tree`                                                                                                                        | `树`                                                                                                |
 
-`tree ls-tree` 的 entry 行固定为 `160000 entry <uuid>@<version>\t<path>`，symlink 保持 `120000 link <target>\t<path>`。JSON 的 entry 用 `kind: "entry"`，加 `uuid`、`version`、`target_kind`，变化带 `update: "uuid"` 或 `update: "version"`。
+`tree ls-tree` 的 entry 行固定为 `160000 entry <uuid>@<version>\t<path>`，symlink 保持 `120000 link <target>\t<path>`。JSON 的 entry 用 `kind: "entry"`，加 `uuid`、`version`、`target_kind`，变化带 `update`。
+
+`rola tree status` 和树内 `rola status` 的位置行按 `entry <uuid8>@<version7> <target>` 绘制：UUID 用 Identity 角色的 8 位头，版本用 Revision 角色的 7 位头，target 用 `entry_target_file` 或 `entry_target_tree` 的本地化词；版本更新写 `<uuid>@<old> -> <new>`，UUID 更新写 `<old> -> <new>@<version>`，新位置只写 `<uuid>@<version>`。工作区 `rola status` 的人类绘制不列位置详情，只在树的内容行计数；结构化输出仍逐条给出位置。`rola tree diff-stat` 用同样的短身份，不带 target。
 
 ## Revisions
 
@@ -563,6 +574,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-15 | 9b3304c4 | S16 到 S21 提交并推 `origin`；`todo` 提交 `8bc2427`。 |
 | 2026-12-15 | 9b3304c4 | E2E 自测：修扫描位置与嵌套状态、`tree add` 清暂存、刷新嵌套阻断、fs-ops 嵌套拒绝、`tree rm` 树目标递归、align 恢复顺序/已暂存删除/忽略规则/staged 存储/目录工作 journal/`--completely`/源工作仍在拒绝移动、status owner/`old_path`/`status.entry*`、根帮助与 changelog 措辞；记录剩余 undo/mark/嵌套 rename/fs-ops/symlink/ABI 限制，见 `## E2E 自测`。 |
 | 2026-12-15 | 1a8c45d7 | 将 E2E 已知限制展开为单独小节（7 条），供人工 review 与决策。 |
+| 2026-12-15 | 1a8c45d7 | 视觉调整，提交 `374d1f6d`：工作区 `status` 不再绘制树内位置详情；`tree status`/树内 `status`/`tree diff-stat` 用 8 位 UUID 头、7 位版本头、角色色和旧到新的箭头；渲染探针与测试补强；`tree.md`、`output.md` 与 changelog #17 更新。 |
 
 ## Resolved questions
 
