@@ -461,7 +461,18 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - 修复（提交 `1a8c45d7`）：`modules/tree` 新增 `Positions`/`pinned_positions` 和 `scan_positions`，全部扫描调用方改传记录或暂存的完整位置（含嵌套），`tree add` 用 `write_staged` 清空等值暂存；刷新把被修改的外层 tree target 当作对嵌套位置的阻断；fs-ops 在改动前拒绝嵌套 `mv`/`cp` 目标；`tree rm` 对树目标要求 `--recursive` 并递归删除；align 先检查工作再改 staging，支持恢复已暂存删除、忽略规则、直接 entry 的 `--restore-staged` 读 Workspace store 兜底、clean `--restore-modify` 返回 `NotModified`、`--restore --completely` 传给已配对移动、文件结果用 Layout 相对路径、源工作仍在时拒绝 `--move`；journal 捕获路径下的文件效果；status 修正 entry owner、workspace status 的 `old_path` 与 `status.entry*` 文案；根 `rola -h` 与两处新的 changelog 措辞同步。
 - 复核：`e2e-align` 的 F1、F4、F5、F6、F14、F16、F17、F18、根帮助 B9 通过，F8 的嵌套读取通过；`e2e-combos` 的 B1 到 B5 通过（嵌套刷新报告双 `Blocked`，内容保留；fs-ops 嵌套操作无文件、无 staging、无 journal 变化；`tree add` 到嵌套子路径改为正常的 94 路径错误）；`e2e-abi-docs` 的 B1 到 B6、B8、B9 通过，刷新后的 `build/lib` 上 C ABI 的 `ffi-tree` 与自定义 `abi_check` 通过（ABI 头/运行时均为 10300），重新生成的头文件和绑定零差异；zh 的 entry 行、target 标签、根帮助与拒绝文案通过检查。配对移动的 `--restore --completely` 在重新导出后实测返回 `restored_completely`。
 - 最终闸门（在最终代码上）：`librorolala` 464、`rorolala-tree` 91、`tests/tree` 315、`tests/cli` 1044，`fmt-check`、`i18n`（2729 键）、`clippy`、`doc`、`generated`、`dotnet-lint`、`dotnet-check`、`integration-test` 全部退出 0（`integration-test` 里 `it-cli` 1044、`it-tree` 315、.NET 集成 825 项）；`cargo dev export` 全量导出通过，`build/lib` 的 C ABI `ffi-tree` 与自定义 `abi_check` 在刷新后通过。
-- 已知限制（未修）：嵌套位置的 `--rename`/`--break` 仍读不出移动，改用 `--move`；fs-ops 的嵌套 `mv` 与 `cp` 到嵌套目标仍拒绝，`cp` 嵌套到 Layout/外层顶仍可用；undo 对不在 store 里的文件内容报 249，`--restore-move` 的 undo 不把移动文件搬回，也不恢复 `.rola-tree` 标记，树目标 restore-delete 的 undo 会留下空目录；`--restore --completely` 对移动且编辑过的 entry 和 tree target 内多余文件仍有缺口；树内 symlink 被 `track` 后立即显示为 modified；Windows 上 `ROLA_ABI_VERSION` 的 import lib 链接问题与 ABI 版本保持 `10300` 的决定未变；`tree.refresh_entries.blocked` 的中文、`fs_ops.err_blocked_*` 的反引号、`.complete.tree` 键位、`status` JSON `update` 形状等旧漂移仍在。详细复现见 `.cache/e2e/REPORT.md`。
+### 已知限制（待人工 review 或决策，不阻塞本轮）
+
+1. 嵌套位置的 `--rename`/`--break` 仍读不出移动，`--move` 可用；含嵌套位置的 tree target 移动同样不被外层 reading 配对。
+2. fs-ops 嵌套 `mv` 仍不支持，已改为安全拒绝；`cp` 从嵌套位置到 Layout 或外层顶仍可用。移动嵌套位置请用 `align --move`。
+3. undo 限制：文件被覆盖前的内容不在 store 时 undo 报 249，会报错而不再误回退上一个操作；`--restore-move` 的 undo 不把移动文件搬回；树目标移动的 `.rola-tree` 标记或空目录不被 undo 还原。
+4. `--restore --completely` 仍有缺口：移动且编辑过的 entry 不按 move 配对；tree target 内多余文件不会被清掉。
+5. 树内 symlink 被 `track` 后立即显示 modified；`--restore-modify` 会把 symlink 换成普通文件。
+6. ABI 版本保持 `10300`，仓库政策要求 minor bump，等你决定；Windows import lib 直接链接 `ROLA_ABI_VERSION` 的既有问题仍在，`GetProcAddress` 可读。
+7. 旧漂移：`opslog --json` 输出 null，部分 `status` JSON `update` 形状或 `refresh_entries.blocked` 中文等与计划 User-facing 表不完全一致；`tree status` 或 `rola status` 对 recorded ignored entry 仍显示 deleted，带 `--include-ignored` 才 clean。
+
+详细复现见 `.cache/e2e/REPORT.md`。
+
 ## Verification
 
 这次改动触及 `modules/tree`、`modules/workspace-analyze`、`modules/status`、`librorolala`、`app/cli/rola` 的 `align`、`tree` 和 `sync`、i18n、C ABI、C# binding 以及 journal/undo。实现完成后按顺序跑：
@@ -551,6 +562,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-15 | fb3b8604 | S21 完成。align 文案与帮助、`tests/cli` 的 `tree_align`、`tests/tree` 的普通文件预期、`tree.md`、3 条新 changelog entry；全量集成套件与触及的闸门通过。 |
 | 2026-12-15 | 9b3304c4 | S16 到 S21 提交并推 `origin`；`todo` 提交 `8bc2427`。 |
 | 2026-12-15 | 9b3304c4 | E2E 自测：修扫描位置与嵌套状态、`tree add` 清暂存、刷新嵌套阻断、fs-ops 嵌套拒绝、`tree rm` 树目标递归、align 恢复顺序/已暂存删除/忽略规则/staged 存储/目录工作 journal/`--completely`/源工作仍在拒绝移动、status owner/`old_path`/`status.entry*`、根帮助与 changelog 措辞；记录剩余 undo/mark/嵌套 rename/fs-ops/symlink/ABI 限制，见 `## E2E 自测`。 |
+| 2026-12-15 | 1a8c45d7 | 将 E2E 已知限制展开为单独小节（7 条），供人工 review 与决策。 |
 
 ## Resolved questions
 
