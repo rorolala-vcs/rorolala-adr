@@ -6,7 +6,7 @@ work-on: wip/entries-in-tree
 
 # 树内条目（entry）
 
-> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S9 已完成并推送（`origin/wip/entries-in-tree`，最新 `8b0b8ad7`）；S10 到 S21 未办。工作区在 `wip/entries-in-tree`。
+> 状态：Q1 到 Q11 和 Q21 已定，`## Open questions` 为空。S1 到 S13 已完成并推送（`gh/wip/entries-in-tree`，最新 `cc3279fa`）；S14 到 S21 未办。工作区在 `wip/entries-in-tree`。
 >
 > 关系：`todo/plan-path-commands` 的 Q19 阻塞在树的形态上。本计划定下 entry 的数据模型和命令语义后，要回头更新那份计划的 Q19 和跨形态 `mv` 的边界。
 >
@@ -14,12 +14,10 @@ work-on: wip/entries-in-tree
 
 ## 进度与交接
 
-- 已办：S1 到 S12，提交在 `wip/entries-in-tree`。本轮闸门：GitHub CI run `49123893017` 成功，Windows 与 Linux 两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过。`Coverage` 红，`main` 上同样红（run `48644229177`），是既有问题，且工作流把它标成 `continue-on-error`。S10 的本地闸门：`fmt-check`、`i18n`、`clippy`、`doc`、`generated` 通过，`librorolala` 446、`it-cli` 927 全绿。
-- 未办：S13 到 S21。下一步是 S13：让传输、GC 和存在性检查跟随 entry。
+- 已办：S1 到 S13，提交在 `wip/entries-in-tree`。S13 的闸门：GitHub CI run `49188601024` 成功，两个矩阵的 `build`、`test`、`clippy`、`fmt`、`doc`、`integration`、`dotnet` 全过，`Package` 三个作业也过；`Coverage` 红是既有问题（`tests/ffi-c` 缺 `rorolala_utils_constants`，`main` 上同样红，工作流标 `continue-on-error`）。本地：`fmt-check`、`i18n`（2714 键）、`clippy`、`doc`、`generated` 通过，`librorolala` 449、`rorolala-tree` 86、`rorolala-status` 42、`it-cli` 927 全绿。
+- 未办：S14 到 S21。下一步是 S14：`hold`/`giveup` 看到同一 `Uuid` 的所有出现。
 - 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 - 本地限制：`cargo ci test` 全量在这台机器上过不去，`modules/workspace` 的 `init::tests::a_workspace_from_before_one_layout_adopts_the_layout_it_worked_in` 在 `fs::remove_dir_all` 上报 `NotADirectory`，和本计划无关（CI 上 `test` 两个平台都过）。`tests/ffi-c` 也编译不过（`rorolala_utils_constants` 找不到同名 crate），这是 `main` 上的既有问题，CI 在 Windows 和 musl 上跳过这一套，只有 `Coverage` 会撞上。
-- 未办：S10 到 S21。下一步是 S10：`tree init` 把 Layout 条目折叠成 entry。
-- 恢复：`git switch wip/entries-in-tree`。当前工作区已在该分支。
 
 ## Goal
 
@@ -399,7 +397,7 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 - **Files**: `src/write/sync.rs:746`, `:775`, `src/write/sync_apply.rs:695`, `:871`, `:911`, `src/fetch.rs:551`, `src/gc.rs:305`, `:341`, `modules/status/src/existence.rs:192`, `src/storage_read.rs`
 - **Change**: `chain_store_keys` 递归收集 entry 的 version 链、file 投影和 tree 投影的节点，用 seen 集合防环。`TreeReader::node_keys` 跟随 tree target 的 `projection`。`bring_tree_inside` 为 entry 请求内容。`receive_tree` 和 `write_worktree` 写 entry 的投影，`remove_stale` 删除 entry 命名的旧内容但保留未跟踪工作。GC 的 `expand` 对 file target 展开内容，对 tree target 展开节点，并把 entry 的 version 加入 index 队列。
 - **Verify**: `cargo ci test -p librorolala`，集成用例：带 tree target entry 的树在新 store 里可完整取回
-- **Status**: pending
+- **Status**: done 2026-12-14（提交 `cc3279fa`）。`TreeReader::node_keys` 跟随 tree target 投影。`chain_store_keys` 改成 `Collected` 的 `chain`/`tree` 互递归（`Box::pin` 断环，`seen_keys`/`seen_versions` 两个集合）：每个 entry 记录走它 pin 的 version 链（展开 gate 与主链一致），tree 投影的节点由 `node_keys` 带上、内容递归读子结构。`fetch.rs` 新增 `Sources::bring_structure`（递归 `bring_tree` 每个投影再收 content keys 一次 bring），`bring_tree_inside`、`refresh.rs`、`bring.rs` 四处写回前的 content bring 全走它。`write_worktree` 去掉 WORKAROUND，tree target 递归写投影结构。`remove_stale` 加 store/runtime：projection 变了的 tree target 递归删旧不删未跟踪，消失的 tree target 按旧投影命名的路径删净后再 `remove_dir`；`same_shape` 让 tree↔file pin 互换走 gone 分支。GC `expand` 把 `record.version()` 按 kind 入 index 队列（`live_of_project` 传空队列）。existence 的 `expand` 用递归 `contents_of`（seen 防环）把 tree target 的投影算进 contents/missing，投影读不出则不 held。单测 4 条（node_keys 投影跟随、chain 收集、新 store 整棵写回、GC pin 链保活、existence 投影检查，共 5 条含 carry-out）；`librorolala` 449、`rorolala-tree` 86、`rorolala-status` 42 全绿；`it-cli` 927 全过。CLI 集成用例仍缺 Vault fixture（S8 记过），验证用库级「新 store 完整取回」单测代替。`src/storage_read.rs` 无需改动（`tree_structure` 的 entry 行为留 S16）。
 
 ### S14. 让 hold 和 giveup 看到同 UUID 的所有出现
 
@@ -536,6 +534,8 @@ S5 是这份计划里最大的一步，必须整块完成，不能留半截把 `
 | 2026-12-13 | 8b0b8ad7 | S9 完成。`entry` 增加 `InsideTree`／`tree_of`／`place_at`／`remove`／`create`／`mark_tree`／`unmark_tree`／`Records`／`Places`／`places`；`cmd_fs_ops::read` 让 mv 和 cp 共用一次解析；`cp --keep-uuid` 与三条新拒绝（`Staged`、`Holds`、`Uuid`）；`tests/cli` 新增 `tree_moves` 33 项检查。文案表补四条。 |
 | 2026-12-13 | 8b0b8ad7 | S10 完成。`TreePlan` 的 collapse 带 `MutableData`，新增 `staged` 指出有 staged 工作的子树；`init` 写 entry 而不是 file、用 `write_staged` 带 U 记录、结构写好后才去掉子树标记；`fold` 拆出折叠逻辑；子树有 staged 工作时拒绝（退出码 96）。 |
 | 2026-12-13 | 7513fbc4 | S11 完成。新增 `refresh.rs`（`RefreshRequest` 走 `Common`，读 fetched copy 的版本，递归进 pinned 结构、从内向外写子版本）与 `tree refresh-entries` 命令；`pull_index` 改成 `pub(super)` 返回 `WriteError`；4 条单测 + 6 项 CLI 检查。 |
+| 2026-12-13 | b601da9e | S12 完成。`sync --skip-tree-entries`；方向含 down 且非 dry-run 时 carry 与 journal 完成后对 Layout 里每棵树跑 `RefreshRequest`，结果并进 `refreshed`/`refresh_blocked`。CLI 侧只加帮助检查（无 Vault fixture）。 |
+| 2026-12-14 | cc3279fa | S13 完成。`node_keys` 跟随 tree target 投影；`chain_store_keys` 互递归收 entry 的 version 链与 tree 投影；`Sources::bring_structure` 递归取内容；`write_worktree` 写 tree 投影；`remove_stale` 删投影命名的旧内容保留未跟踪工作；GC 把 pin 的 version 入 index 队列；existence 递归跟随投影。新 store 完整取回用库级单测验证（CLI 无 Vault fixture）。 |
 
 ## Resolved questions
 
