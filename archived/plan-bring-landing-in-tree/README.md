@@ -28,14 +28,14 @@ work-on: fix/bring-landing-in-tree
 - **Files**: `src/write/bring.rs:103-104`，`src/write/bring.rs:1489-1499`，`src/write/bring.rs:1517-1540`
 - **Change**: 在 `resolve` 的 `for Wanted { id, data, path, .. } in matched` 循环中，把 `let inside = inside_tree(root, &path);` 从 Layout 检查之后移到循环开头。将现有的 `if layout.entry(id).is_some() { return Err(Refusal::Known(id.to_string())); }` 改为 `if inside.is_none() && layout.entry(id).is_some() { return Err(Refusal::Known(id.to_string())); }`，并删除原来位置重复的 `let inside = inside_tree(root, &path);`。保留 `names_tree` 分支、`landings.insert`、`layout.id_of(&path)`、`landing_taken` 与 `place_free` 检查不变。更新 `Refusal::Known` 的文档为 Layout 路径落点已持有该 `Uuid`，或落点命名了所在树；更新 `resolve` 的 `# Errors` 段落，写明 Layout 已持有的拒绝只在落点不在树内时适用。
 - **Verify**: `cargo test -p librororala --all-features bring`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ### S2. 增加树内落点的回归测试
 
 - **Files**: `src/write/bring.rs:2504` 的 `mod tests`，在 `a_place_inside_a_tree_is_brought_in_as_a_position` 附近新增 `a_tree_landing_is_not_refused_when_the_layout_holds_the_uuid`
 - **Change**: 在 `src/write/bring.rs` 的 `mod tests` 中新增 `#[test] fn a_tree_landing_is_not_refused_when_the_layout_holds_the_uuid()`。使用现有 `two_workspaces("tree-layout-known")` 得到 `held` 与 `here`，取 `remote = Workspace::locate(&held).unwrap().layout().unwrap()`。在 `here/art` 下创建 `.rola-tree` 目录。调用 `resolve(&remote, &remote, &here, &["a.txt".to_owned()], Some(&art.display().to_string()), false)`，把 `remote` 同时作为远端 Layout 与本地 Layout，以模拟本地 Layout 已持有同一 `Uuid`；断言结果为 `Ok`，`wanted.len() == 1`，`wanted[0].id == remote.id_of(&path("a.txt")).unwrap()`，`wanted[0].path.as_str() == "art/a.txt"`，`wanted[0].inside` 为 `Some` 且 `inside.tree.root() == normalize(&art)`、`inside.path == "a.txt"`。再调用 `resolve(&remote, &remote, &here, &["a.txt".to_owned()], None, false)` 断言仍返回 `Err(Refusal::Known(_))`，证明 Layout 级落点未放宽。最后清理 `held` 与 `here`。
 - **Verify**: `cargo test -p librororala --all-features bring`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ## Verification
 

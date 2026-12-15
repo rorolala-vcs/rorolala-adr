@@ -28,14 +28,14 @@ work-on: fix/fsck-full-tree-nodes
 - **Files**: `modules/storage/src/protocols/rorolala/fsck.rs:26-28`，`modules/storage/src/protocols/rorolala/fsck.rs:100-127`，`modules/storage/src/fsck.rs:47-55`
 - **Change**: 在 `fsck` 的 `if options.full` 循环中，把 `match self.read_content(&key).await` 改为先判断 `self.holds_tree(&key).await?`：为真时用 `self.read_tree(&key).await.map(|_| ())`，为假时用 `self.read_content(&key).await.map(|_| ())`，再把结果交给现有 `match` 分支。`holds_tree` 返回的 `Err` 用 `?` 返回，与其它存储读取失败一致。保留 `spoken` 集合与 `report.checked_objects += 1` 的位置不变。更新 `fsck` 方法文档，说明全量检查会按存储区域读取 key，树节点用 `read_tree`；更新 `FsckReport::missing`、`corrupt`、`malformed` 的文档，把 `contents` 改为 `keys`，因为这三项也记录树节点检查结果。
 - **Verify**: `cargo test -p rorolala-storage --all-features fsck`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ### S2. 增加树节点的全量 fsck 回归测试
 
 - **Files**: `modules/storage/src/protocols/rorolala/fsck.rs:160-300` 的 `mod tests`，新增 `a_full_check_reads_tree_nodes_and_stays_clean`
 - **Change**: 在 `mod tests` 中新增 `#[tokio::test] async fn a_full_check_reads_tree_nodes_and_stays_clean()`。使用现有 `store("tree-node")` 创建存储，调用 `store.write_tree(b"RLTN full check node").await.unwrap()` 得到树节点 key；分别运行 `store.fsck(FsckOptions::default()).await.unwrap()` 与 `store.fsck(FsckOptions { full: true }).await.unwrap()`，断言两者都 `is_clean()`，并断言 full 报告的 `checked_objects > 0`。结束时用 `let _ = fs::remove_dir_all(&parent);` 清理临时目录。
 - **Verify**: `cargo test -p rorolala-storage --all-features fsck`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ## Verification
 

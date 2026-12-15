@@ -29,7 +29,7 @@ work-on: fix/status-version-row-hash
 - **Files**: `app/cli/rola/src/graph.rs:170-205`，`modules/vcs/src/lookback.rs:55-57`
 - **Change**: 在 `app/cli/rola/src/graph.rs::rows` 中，merged 变体所在分支继续用 `result.version_hashes.get(&level.number).map_or("", String::as_str)` 作为 `variant_row(merged, version, ...)` 的版本哈希；spine 变体所在分支把 `version_hashes.get(&level.number)` 改为 `version_hashes.get(&level.number.saturating_add(1))`。保留 `produced.insert(number.saturating_add(1), rows.len() + group.len());`、`first` 行查找 `version_hashes.get(&0)` 与 `unjoined` 行的 `unjoined.version`。在 spine 查找处补一行注释，说明 level 的 `number` 是变体基于的版本，变体产出的版本是 `number + 1`。在 `modules/vcs/src/lookback.rs` 把 `LevelView.number` 的文档从 `The number of the version this level stands for.` 改为说明它是该 level 基于的版本号，spine 变体产出的版本编号为 `number + 1`。
 - **Verify**: `cargo test -p rola --all-features graph`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ### S2. 修正 `chain` 测试 helper 并更新现有期望
 
@@ -39,14 +39,14 @@ work-on: fix/status-version-row-hash
   `let version_hashes = (0..=top).map(|version| (version, format!("{:07x}", 0x0100_0000 + version))).collect();`
   然后更新现有断言中的 7 字符版本标签：每个 spine 行的标签变为 `level.number + 1` 对应的哈希，在此 helper 下比原标签大 1，例如单个 `level(1)` 期望 `1000002`；levels 为 2、1 时 spine 行期望 `1000003` 与 `1000002`；levels 为 4、3、2、1、0 且有 `first` 时 spine 标签为 `1000005` 到 `1000001`，`first` 行仍为 `1000000`。merged 行继续使用 `version_hashes[level.number]`，其标签不变；unjoined 行使用各自 `BasedVariant.version` 字符串，其标签不变。
 - **Verify**: `cargo test -p rola --all-features graph`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ### S3. 增加基于真实 `Lookback` 的顶部版本哈希测试
 
 - **Files**: `app/cli/rola/src/graph.rs:1420-1430` 附近，`mod tests` 中新增 `a_real_chain_top_row_names_the_top_version`
 - **Change**: 在 `app/cli/rola/src/graph.rs` 的 `mod tests` 新增 `#[test] fn a_real_chain_top_row_names_the_top_version()`。用 `librorolala::vcs::{ComputeBlake3, Creator, Message, VCSIndex, Version, read_chain}` 在临时目录创建两版本链：`VCSIndex::create(dir.clone())`，用 `tokio::runtime::Runtime::new()` 写入 `Creator::try_from("me")`、`Message::try_from("did")`、`Version::root()`、第一个变体与其版本、第二个变体与其版本；用 `read_chain(&index, &runtime, &second_version_key, None)` 得到 `Lookback`。用该 `Lookback` 的 `levels`、`top`、`origin`、`first`、`version_hashes` 构造 `ResultVcsIndexLookback`，其余字段设为 `unjoined: Vec::new()`、`standing: None`、`local: None`、`owner: None`、`sources: Vec::new()`、`refs: Vec::new()`。取 `let top = *result.version_hashes.keys().max().unwrap();`，断言 `shown(&result)[0].starts_with(short_hash(&result.version_hashes[&top]))`，且最后一行以 `short_hash(&result.version_hashes[&0])` 开头，顶部标签与版本 0 标签不同。结束后用 `let _ = std::fs::remove_dir_all(dir);` 清理目录。
 - **Verify**: `cargo test -p rola --all-features graph`
-- **Status**: pending
+- **Status**: done 2026-12-16
 
 ## Verification
 
