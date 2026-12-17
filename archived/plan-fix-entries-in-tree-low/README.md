@@ -34,28 +34,28 @@ work-on: fix/entries-in-tree-low
 - **Files**: `app/cli/rola/src/tree/cmd_tree_ls_tree.rs:147-180`，`app/cli/rola/src/tree/cmd_tree_cat_desc.rs:100-130`，`src/write/entry.rs:78-221`，`tests/cli/src/main.rs`，`book/vcs-knowledge/tree.md`
 - **Change**: 在 `resolve_structure` 的哈希分支之后、`locate(held, target)` 之前增加路径解析：当 `target` 是 `Some(text)` 时，用 `crate::tree::cmd_tree::resolve(cwd, text)` 得到绝对路径，减去 `held.get_root()` 得到 `LayoutPath::from_relative`；若成功，构造 `entry::Scope { workspace: held, layout, index, store, runtime }` 并调用 `entry::locate(&scope, &path)`。当返回 `Some(Located { data, position: Position::Entry { .. }, .. })` 且 `data.kind() == EntryKind::Tree` 时，用 `entry::projection_of(&scope, data.version())` 得到节点 key，再用 `TreeReader::new(store, key).structure()` 读取 pinned 结构返回；读取失败按现有 `ErrorTreeFailed` 包装。其他情况继续走现有 `locate(held, target)`。`cmd_tree_cat_desc` 复用 `resolve_structure`，因此路径形式的 `tree cat-desc` 会读到 pinned 描述；更新 `cmd_tree_cat_desc.rs` 与 `cmd_tree_ls_tree.rs` 的文档说明 tree target 路径也接受。在 `tests/cli` 增加检查：树 target 路径的 `tree ls-tree` 列出 pinned 内部条目，`tree cat-desc` 输出 pinned 描述，且与用版本哈希读取的结果一致；`book/vcs-knowledge/tree.md` 增加一句说明。
 - **Verify**: `cargo ci test -p rorolala-tree`，`cargo ci test -p librorolala`，`cargo ci integration-test`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S2. 分开报告 sync 的刷新失败与 blocked 位置
 
 - **Files**: `app/cli/rola/src/cmd_sync.rs:580-704`，`app/cli/rola/src/cmd_sync.rs:1250-1345`，`app/cli/rola/i18n/cmd_sync.yml`
 - **Change**: 在 `cmd_sync.rs` 增加可序列化的 `RefreshFailure { path: String, error: String }` 结构，`RefreshedTrees` 增加 `failed: Vec<RefreshFailure>`。`refresh_trees` 的 `Err(error)` 分支和 `name_error` 把 `path` 与 `error.to_string()` 放进 `failed`，不再放进 `blocked`。`ResultSyncDone` 增加 `#[serde(default)] refresh_failed: Vec<RefreshFailure>`；`render_result_sync_done` 在 `refresh_blocked` 行之后对每个失败打印 `t!("sync.result_refresh_failed", path = ..., error = ...)`。更新 `i18n/cmd_sync.yml` 的两个语言，文案见 User-facing text。新增单测或 renderer-probe 检查：有 `refresh_failed` 时输出包含错误原因且不包含“工作区已修改，跳过”文案；有 `refresh_blocked` 时保持原输出。
 - **Verify**: `cargo ci i18n`，`cargo test -p rola`，`cargo ci integration-test`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S3. 让无路径条目不再显示为根树路径 `.`
 
 - **Files**: `app/cli/rola/src/layout/cmd_layout_entries.rs:163-203`，`app/cli/rola/src/layout/cmd_layout_entries.rs:289-350`，`app/cli/rola/src/layout/cmd_layout_entries.rs:380-440`，`app/cli/rola/src/cmd_entries.rs:108-130`，`app/cli/rola/src/layout/cmd_layout_entries.rs` 测试模块，`tests/cli/src/main.rs`
 - **Change**: `entry_item` 在 `path` 为 `None` 时填 `String::new()`，仅在 `Some(path)` 且 `path.is_root()` 时填 `.`。`listed_entries` 增加是否只列有路径条目的参数；无 `--uuid` 且只列路径时过滤 `path.is_empty()` 的条目。`StateLayoutEntries` 增加 `named_only: bool` 字段和供 `rola entries` 使用的构造函数，`cmd_entries::handle_entries` 的本地与远程两条路径都用只列路径的构造，`layout entries` 保持列出未绑定条目且 `--uuid` 可以查到。人类表格与流式渲染把空路径显示为占位 `-`，JSON 的 `path` 为 `""`。更新现有单测 `an_entry_item_keeps_the_fields_and_path_a_listing_shows`：`None` 的期望从 `.` 改为空字符串；新增单测验证 `rola entries` 过滤未绑定条目而 `layout entries` 保留。在 `tests/cli` 增加 `layout path remove` 后 `entries --json` 不输出该 UUID 且 `layout entries --json` 的路径为空字符串的检查。
 - **Verify**: `cargo test -p rola`，`cargo ci integration-test`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S4. 更新文档和 changelog
 
 - **Files**: `book/vcs-knowledge/tree.md`，`book/app/cli/output.md`，`dev/CHANGELOG-DETAILS.md`，`CHANGELOG.md`
 - **Change**: 文档记录 tree target 路径可用于 `ls-tree` 和 `cat-desc`、sync 的刷新失败文案、未绑定条目在 `entries` 与 `layout entries` 中的显示规则。按 `changelog-entry` skill 用 `cargo changelog` 写修复条目并重新生成 `CHANGELOG.md`。
 - **Verify**: `cargo ci generated`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ## Verification
 

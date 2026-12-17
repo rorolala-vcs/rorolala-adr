@@ -38,35 +38,35 @@ work-on: fix/entries-in-tree-high
 - **Files**: `src/write/journal.rs`, `app/cli/rola/src/cmd_align.rs:453-471`, `app/cli/rola/src/cmd_track.rs:449-466`, `app/cli/rola/src/cmd_retrack.rs:422-487`, `app/cli/rola/src/cmd_tweak.rs:600-617`, `app/cli/rola/src/cmd_cut.rs:308-353`, `app/cli/rola/src/cmd_collapse.rs:311-345`, `app/cli/rola/src/cmd_fs_ops/mv.rs:300-417`, `app/cli/rola/src/cmd_fs_ops/cp.rs:233-297`
 - **Change**: 把 `cmd_align.rs` 私有的 `tree_states` 移到 `src/write/journal.rs`，增加可复用的 staging 快照类型（例如 `StagingSnapshot::capture(root, layout)` 读取 Layout 中每个 kind 为 Tree 的路径的 `staging_state`，并包含根树 `.` 当 `.rola-tree` 存在；`record_changes(before, root, layout_after, journal)` 取前后树路径并集，比较后对变化的树写 `Effect::tree_staged`）。`align` 改为调用该 helper，行为不变。上述每个命令在成功路径上、写入 Layout 和文件 effect 之后、调用 `journal.finish()` 之前，记录 staging 变化；失败或被拒绝的路径不写 journal。`track` 对树根的提交清空 staging 时也要记录，使 `undo` 同时恢复 Layout 树版本和 staging。`fs-ops mv/cp` 在 `write_place` 之后用同样的 helper 记录目标树和源树的 staging 变化。
 - **Verify**: `cargo ci test -p librorolala`，`cargo test -p rola`，新增 CLI 用例在 `tests/cli` 的 `tree_history` 或 `tree_moves` 中覆盖：树内 entry `track` 后 `undo` 同时恢复 Layout 树版本与 staging；`tweak`、`retrack`、`cut`、`collapse` 后 `opslog` 出现对应命令且 `undo` 撤回 staging 变化；`fs-ops mv/cp` 后 `undo` 恢复 staging
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S2. 让 refresh-entries 递归进入 tree target
 
 - **Files**: `src/write/refresh.rs:385-520`，`src/write/refresh.rs` 的测试模块
 - **Change**: 修改 `refresh_structure`，当 `record.is_tree()` 时先进入 `refresh_target`，不再要求 `copy.entry(record.id())` 先有值。把 `refresh_target` 的 `wanted` 改成 `Option<&MutableData>`：先递归刷新 pinned 结构，内部有写入时按 `entry::write_position` 重建并从内向外重钉父位置，不向 `unknown` 列表写；内部没有写入时，若 `wanted` 存在且版本不同则按原逻辑更新整个子树，若 `wanted` 不存在则把该位置加入 `unknown`。`current` 保持“没有 copy head 或内部不 current 就返回 false”的行为，以便进入完整刷新。新增单测覆盖：外层 tree target 的 UUID 不在 copy 中但内部 entry 版本变化时，内部位置更新并写父 entry 的 V 记录；内部也没有变化时才报告 unknown。
 - **Verify**: `cargo ci test -p librorolala`，新增单测名如 `a_tree_target_absent_from_the_copy_still_refreshes_inside`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S3. 让 refresh-entries 取回不在本地的文件内容
 
 - **Files**: `src/write/refresh.rs:421-438`，`tests/fetch-with/src/main.rs`
 - **Change**: 文件分支在 `ensure` 得到 projection key 之后、调用 `extract_file` 之前，如果 `ctx.sources` 存在，先调用 `sources.bring(ctx.scope.store, &[key])` 取回内容对象，再执行 `extract_file`；没有 sources 时保持原行为。这样普通 `rola fetch` 后执行 `tree refresh-entries` 也能取回 Vault 上的新内容，而不是直接报 `no object is stored under ...`。在 `tests/fetch-with/src/main.rs` 增加一个使用真实 Vault 和 daemon 的用例：第二工作区只执行普通 fetch，树上 entry 的版本在 Vault 前进后执行 `RefreshRequest`，检查工作区内容更新、staging V 记录写出、退出成功。
 - **Verify**: `cargo ci test -p librorolala`，`cargo ci integration-test` 中 `fetch-with` 套件通过
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S4. 拒绝 fs-ops 覆盖树内已有目标
 
 - **Files**: `app/cli/rola/src/cmd_fs_ops.rs:635-690`，`app/cli/rola/src/cmd_fs_ops/mv.rs:270-350`，`app/cli/rola/src/cmd_fs_ops/cp.rs:200-280`，`app/cli/rola/src/cmd_fs_ops/mv.rs:522-565`，`app/cli/rola/src/cmd_fs_ops/cp.rs:482-520`，`app/cli/rola/i18n/cmd_fs_ops.yml`
 - **Change**: 在 `FsOpsBlock` 增加 `Taken` 变体并在 `ErrorFsOpsBlocked::reason` 中渲染 `fs_ops.err_blocked_taken`。在 `mv` 和 `cp` 确定树参与并解析出 `Places` 后、执行任何文件系统移动或复制之前，若 `places.to` 是 `Position::Entry { tree, path }`：用 `entry::place_free(records.scope(), tree, path)` 检查 staging 结构是否占用，并检查目标路径在磁盘上是否已存在（含未跟踪文件、目录和符号链接）；任一被占用就返回 `ErrorFsOpsBlocked { path, kind: FsOpsBlock::Taken }`，不移动或复制任何文件，不写 staging、主布局和 journal。目标为目录容器时，先经 `cmd_fs_ops::destination` 解析出最终路径再检查。`Layout` 对 `Layout` 的 `cp` 覆盖行为保持不变。
 - **Verify**: `cargo ci test -p librorolala`，`cargo test -p rola`，`cargo ci i18n`，`tests/cli` 的 `tree_moves` 增加以下拒绝检查：`mv`/`cp` entry 到已有 entry、到树内普通文件、到未跟踪文件、Layout 文件到树内已有 entry、树内 entry 到 Layout 已有文件；每个检查验证退出码 111、源与目标文件存在且内容不变、staging 无新增、Layout 无变化
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S5. 更新文档和 changelog
 
 - **Files**: `book/vcs-knowledge/tree.md`，`dev/CHANGELOG-DETAILS.md`，`CHANGELOG.md`
 - **Change**: 在 `book/vcs-knowledge/tree.md` 的 undo 与 refreshing 段落写明：`track`、`retrack`、`tweak`、`cut`、`collapse` 和 `fs-ops mv/cp` 的树 staging 变化可被 `undo` 还原；`refresh-entries` 在本地没有内容时会从已绑定 Vault 取回，且会递归进入不在 Vault Layout 副本中的 tree target；`fs-ops mv/cp` 不覆盖树内已占用目标。按 `changelog-entry` skill 用 `cargo changelog` 添加修复条目并重新生成 `CHANGELOG.md`。
 - **Verify**: `cargo ci generated`，`cargo changelog` 检查通过
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ## Verification
 
