@@ -140,8 +140,11 @@ pub fn raw_path(raw: String) -> PathBuf {
 
 ## Revisions
 
-| Date       | Base    | What changed                                                             |
-| ---------- | ------- | ------------------------------------------------------------------------ |
-| 2026-12-17 | 239b7d9 | First draft from issue #23; scope chosen as all 8 `arg![PathBuf]` sites. |
+| Date       | Base    | What changed                                                                                                                  |
+| ---------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-17 | 239b7d9 | First draft from issue #23; scope chosen as all 8 `arg![PathBuf]` sites.                                                      |
+| 2026-12-17 | 239b7d9 | 取消归档；`arg-picker` `0.5.0` 与引入它的 mingling 新版本落地后，把 8 处路径参数切回 `arg![PathBuf]` 并删除 `path_arg` 模块。 |
 
 ## Open questions
+
+- Q1：目前 mingling 是否已经 re-export 了 `arg-picker` `0.5.0` 的代码？本地 mingling 的 `main` 仍指向 `arg-picker` `0.4.0`，需要确认新版本是否已提升。
