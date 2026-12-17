@@ -61,7 +61,7 @@ pub fn raw_path(raw: String) -> PathBuf {
 ```
 
 - **Verify**: `cargo check -p rola`
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ### S2. 让 fs-ops mv、cp、rm 使用原始路径参数
 
@@ -73,7 +73,7 @@ pub fn raw_path(raw: String) -> PathBuf {
     - `fs_ops_rm`（`rm.rs:84-105`）改一处 `arg![PathBuf]`，`StateFsOpsRm` 的 `path` 使用 `raw_path(path)`。
     - `StateFsOpsMv`、`StateFsOpsCp`、`StateFsOpsRm` 的字段类型和三处 handler 的 `whole`、`normalize`、`destination`、`against_itself` 逻辑都不改。
 - **Verify**: `cargo check -p rola`
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ### S3. 让 create 与 storage 命令使用原始路径参数
 
@@ -84,7 +84,7 @@ pub fn raw_path(raw: String) -> PathBuf {
     - `cmd_storage_write_file.rs` 移除 `arg` 导入，加入 `crate::path_arg::{ARG_PATH, raw_path}`；`storage_write_file`（`cmd_storage_write_file.rs:94-105`）改为 `.pick_or_route(ARG_PATH, ...)` 与 `StateStorageWriteFile::from(raw_path(file)).into()`。`PathBuf` 导入保留，`StateStorageWriteFile` 仍以它为字段类型。
     - 三个 handler 中现有的 `absolute`、`is_file` 与报错逻辑不改。
 - **Verify**: `cargo check -p rola`
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ### S4. 补 CLI 回归用例
 
@@ -95,21 +95,21 @@ pub fn raw_path(raw: String) -> PathBuf {
     - 在 `foreign_storage`（`main.rs:1641`）末尾加入存储用例：创建 `root/child`，以 `child` 为当前目录运行 `storage create ../relative-store`，断言退出 0 且 `root/relative-store/rolast.toml` 存在；创建 `ws/write-child` 和 `ws/nested-write.txt`，以 `write-child` 为当前目录运行 `storage write-file ../nested-write.txt`，断言退出 0 且 stdout 含 `blake3:`。
     - 每个断言沿用现有的 `checked.exits`、`checked.wants`、`checked.stdout_has` 与 `said(&ran)`。
 - **Verify**: `cargo ci integration-test`
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ### S5. 写 changelog
 
 - **Files**: `dev/CHANGELOG-DETAILS.md`、`CHANGELOG.md`
 - **Change**: 加载 `changelog-entry` 技能，按它的流程执行 `cargo changelog write-reset`，在 `__CHANGELOG_DRAFT.md` 写一条 `bugfix`：summary 说明路径参数保留开头的 `..`，scope 为 `["app", "rola"]`，正文点名 `fs-ops mv/cp/rm`、`create`、`storage create` 和 `storage write-file`。随后运行 `cargo changelog write` 生成摘要，不手改 `CHANGELOG.md`。
 - **Verify**: `cargo changelog get-version` 后检查 `dev/CHANGELOG-DETAILS.md` 的 `# 0.5.0 (Unreleased)` 下新增条目，且 `CHANGELOG.md` 的对应链接指向它
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ### S6. 导出 CLI
 
 - **Files**: `build/bin`（由 `cargo dev export-cli` 写出）
 - **Change**: 重新导出 `rola` 程序，供用户直接验证修复后的行为。只导出 CLI，不运行完整 `cargo dev export`。
 - **Verify**: `cargo dev export-cli`
-- **Status**: pending
+- **Status**: done 2026-12-17
 
 ## User-facing text
 
