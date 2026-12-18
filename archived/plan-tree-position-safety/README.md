@@ -60,7 +60,7 @@ work-on: wip/tree-position-safety
     - `src/write/sync.rs` 删除 `Collected` 与 `chain_store_keys` 的本地遍历，`pub async fn chain_store_keys` 改为调用 `rorolala_tree::closure_store_keys(index, store, &Blake3Hash::new(*head), expand_all).await`；保留 `store_of` 供 `sync_apply` 使用。
     - 在 `closure.rs` 的 `#[cfg(test)]` 写单测：完整树版本及 position 返回 `None`；删掉 position 的 version、variant 或内容 key 后分别返回 `Missing::Version` 或 `Missing::Content`。
 - **Verify**: `cargo ci test -p rorolala-tree` 与 `cargo check -p librororala`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S2. `sync` 计划的 position 变化、grounding 判断与 plan 子行
 
@@ -79,7 +79,7 @@ work-on: wip/tree-position-safety
     - `modules/rola-sharp/Write/SyncPlan.cs` 增加 `SyncPosition` record，`SyncEntry` 构造参数加 `IReadOnlyList<SyncPosition> Positions`；`SyncPlans.Read` 读取 `rola_write_sync_entry_position_at` / `_position_count` 并用 `Optional` 处理空版本。C++ `write_result.hpp` 加 `SyncPosition` 与 `SyncEntry::positions`，`workspace_writer.hpp` 的 `read_sync_entry` 用新 raw 函数填充。
     - `src/write/sync.rs` 与 `cmd_sync.rs` 测试覆盖：一个修改的 position 生成 `advance` 子行；缺失本地内容生成 `ungrounded`；其他账户持有生成 `refused`；旧 pin 分叉生成 `diverged`；FFI 的 `position_count` / `position_at` 返回同样数据。
 - **Verify**: `cargo ci test -p librororala`、`cargo check -p rola`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S3. `sync` 结果、Vault 写入口校验与 `EntryWrite::Ungrounded`
 
@@ -92,7 +92,7 @@ work-on: wip/tree-position-safety
     - `sync_apply.rs` 增加失败行构造逻辑：`Kind::Ungrounded` 在 `apply_entries` 里像 `Refused` 一样直接记录失败；任何非 `Written` 的结果若 `entry.positions` 非空，就把每个 position 按 `messages.failed_position` 模板格式化（替换 `%{path}`、`%{uuid}`、`%{version}`、`%{kind}`，版本缺失写 `-`）并用 `", "` 连接后附在原因后；`content_of` 不对 `Kind::Ungrounded` 收集内容。
     - `write_remote_entries.rs` 加 exchange 测试：树版本 pin 一个 Vault store 缺内容的 position 返回 `EntryWriteKind::Ungrounded` 且 Layout 不变；pin 一个记录 owner 为其他账户且 Layout 不命名的 position 返回 `Refused`；完整且自己持有的 position 返回 `Written`。`sync_apply.rs` 测试断言失败行点名 position。
 - **Verify**: `cargo ci test -p rorolala-daemon`、`cargo ci test -p librororala`、`cargo check -p rola`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S4. `tree add` 守卫、CLI、C ABI 与包装
 
@@ -105,7 +105,7 @@ work-on: wip/tree-position-safety
     - `TreeWriter.cs` 加 `TreeAddSkipped` record，`Add` 加 `bool force = false` 返回 `TreeAddResult(Changes, Skipped)`，读取新的 FFI 访问器；`tree_writer.hpp` 的 `add` 加 `bool force = false` 返回带 `changes` 与 `skipped` 的 `TreeAddResult`，`write_result.hpp` 加 `TreeAddSkipped` 与 `skipped`；更新 `tests/rola-sharp/WriteTests.cs` 的 `A_tree_path_is_staged` 使用 `add.Changes`。
     - `src/write/tree.rs` 单测：改变文件 position 被跳过且 staging tree 仍保留 `160000 entry`；`force = true` 后变为 `100644 blob`；改变 tree position 目录被跳过；丢失 position 的 `tree add .` 保留 base position；未改变 position 不产生 skipped；`stage_paths_at` 的 skipped 与 force 结果。
 - **Verify**: `cargo ci test -p librororala`、`cargo check -p rola`、`cargo ci i18n`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S5. `rola status` 与 `rola tree status` 展示 position 变更
 
@@ -117,7 +117,7 @@ work-on: wip/tree-position-safety
     - `cmd_tree_status.rs` 的 `drawing` 里，`status.unstaged` 存在 `record.is_some()` 的 change 时追加 `help_line!(t!("tree.status.help_position").trim())`；`help_stage` 只在 `status.unstaged` 有 `record.is_none()` 的 change 或 `!status.untracked.is_empty()` 时出现。
     - `cmd_status.rs` 单测：`render_result_status` 的 probe 输出含 `Renders/doc.psd (entry ...@..., modified)` 与 `rola track <PATH>` 提示；`cmd_tree_status.rs` 测试覆盖只有 position 未暂存时不再出现 `rola tree add` 提示而出现 `rola track` 提示。
 - **Verify**: `cargo ci test -p rola`、`cargo ci i18n`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S6. 集成测试：tree 里的 position 与 sync grounding
 
@@ -126,7 +126,7 @@ work-on: wip/tree-position-safety
     - `tests/tree/src/main.rs` 增加 `position_safety(&rola, &ws, &mut checked)` 并在 `main` 的 `tweaking` 之后调用。用新目录 `guard` 建树：`tree init guard`、写入 `a.psd`、`tree add guard`、`track guard --message "first"`、`track guard/a.psd --message "position"`、`track guard --message "with position"`；改 `a.psd` 后 `tree add guard/a.psd` 断言退出 0、stderr 含 `Skipped` 与 `rola track`、`tree ls-staging-tree guard` 仍含 `160000 entry` 和 `a.psd`；`rola status` 与 `rola tree status guard` 断言 stdout 含 `guard/a.psd`、`entry`、`modified` 与 `rola track`；`tree add guard/a.psd --force` 断言 stdout 含 `updated`、`ls-staging-tree` 变为 `100644 blob`，随后 `tree reset guard` 恢复。
     - `tests/sync-chain/src/main.rs` 增加 `position_grounding(&first, &second, &data, &mut checked)` 并在 `tree_chain` 之后、`held_by_another` 之前调用，复用仍在服务的 Vault：在 `first` 建新树 `pos-tree`、写入 `a.psd`、`tree init` / `add` / `track pos-tree --message "tree"`、`track pos-tree/a.psd --message "position"`、`track pos-tree --message "positioned"`；改 `a.psd`、`track pos-tree/a.psd --message "v2"`、`track pos-tree --message "v2"`；`sync --dry-run` 断言 stdout 含 `pos-tree/a.psd` 与 `advance`；`sync` 断言退出 0；`sync --no-storage --up-only` 在制造一个新 position 版本后断言退出 `EC_ERR_SYNC` 且失败行含 `pos-tree/a.psd`、`ungrounded`（或 Vault 拒绝文案）；确认 Vault Layout 的 `pos-tree` version 未被这次失败改掉。用 `second` 或 `fetch` + `bring` 验证同步后的树内容可被另一个 Workspace 拿到。
 - **Verify**: `cargo ci integration-test`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ### S7. 文档、changelog 与导出
 
@@ -136,7 +136,7 @@ work-on: wip/tree-position-safety
     - 加载 `changelog-entry` 技能，按它执行 `cargo changelog write-reset`，在 `__CHANGELOG_DRAFT.md` 写一条 `feat`，覆盖 `tree add` 守卫、`rola status` / `tree status` 展示与 `sync` position grounding，然后运行 `cargo changelog write` 生成摘要，不手改 `CHANGELOG.md`。
     - 依次运行 `cargo dev export-lib`、`cargo dev export-cli`、`cargo dev export-book`，把改动的库、CLI 和内置 book 重新放到 `build/`，供用户直接验证；生成绑定文件随这些命令更新。最后运行 `python dev/clean-up/clean-up-worktree.py` 整理正在工作的树。
 - **Verify**: `cargo changelog get-version` 后检查 `dev/CHANGELOG-DETAILS.md` 与 `CHANGELOG.md` 的新条目；`cargo dev export-lib`、`cargo dev export-cli`、`cargo dev export-book` 成功；`python dev/clean-up/clean-up-worktree.py`
-- **Status**: pending
+- **Status**: done 2026-12-18
 
 ## User-facing text
 
@@ -244,8 +244,10 @@ sync:
 
 ## Revisions
 
-| Date       | Base    | What changed                                                                             |
-| ---------- | ------- | ---------------------------------------------------------------------------------------- |
-| 2026-12-18 | cf2704c | First draft: 三件一起的范围、默认行为确认、步骤与最终中英文文案，`Open questions` 为空。 |
+| Date       | Base    | What changed                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-18 | cf2704c | First draft: 三件一起的范围、默认行为确认、步骤与最终中英文文案，`Open questions` 为空。                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| 2026-12-18 | cf2704c | `remote_write`/`remote_transact` 的 `decide` 闭包与 `validate_tree_version` 改为接收 `&mut ActionContext<'_>`：`ActionContext` 不是 `Sync`，跨 await 的 `&ActionContext` 无法让 action 的 future 满足 `Send`。                                                                                                                                                                                                                                                                                                                        |
+| 2026-12-18 | cf2704c | 实现细节：`sync_apply` 的失败行把树路径与 `position.path` 组合，使失败行点名 `pos-tree/a.psd`；`position_grounding` 在记录第一个带 position 的树版本后先 sync 一次，使 v2 的 position 变更在计划中为 `advance` 且 Vault 已持有旧版本，失败后用 `second` 的 fetch 与 bring 验证 Vault 仍持有旧版本；`tests/tree` 对 `tree status` 断言 `a.psd`、`entry`、`rola track` 且无 `rola tree add`，`modified` 在 `rola status` 输出断言；`tests/cli` 的 workspace 绘制断言从“不列 position”改为列出 `tree/plain.txt` 的 `entry` 行与短 head。 |
 
 ## Open questions
